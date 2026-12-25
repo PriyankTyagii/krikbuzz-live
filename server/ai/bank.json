@@ -1,0 +1,279 @@
+{
+  "_comment": "Eight lines per situation. {batter}, {bowler}, {fielder} and {playerOut} become surnames. Every line here was read by hand before it was committed, and every one passes guard.ts against the ball it describes: no number that is not in the ball's facts, no name that is not on it. scripts/write-bank.ts can draft more, but nothing lands here unread.",
+
+  "dot:defensive push": [
+    "{batter} pushes it back down the pitch. Nothing doing.",
+    "Dead bat from {batter}, and {bowler} walks back satisfied.",
+    "Solid defence. {bowler} asks the question and {batter} says no.",
+    "{batter} smothers it. Not a run on offer there.",
+    "Pushed into the covers, no run. {bowler} keeps it tight.",
+    "{batter} blocks it out. That is a good ball well met.",
+    "Firm hands from {batter} and it drops at his feet.",
+    "{bowler} on the spot, and {batter} has to respect it."
+  ],
+  "dot:leave": [
+    "{batter} lets it go through to the keeper.",
+    "Left alone by {batter}. He knows where his off stump is.",
+    "{bowler} beats him outside off, but {batter} had no interest.",
+    "Shouldered arms. Good judgement from {batter}.",
+    "That one shapes away and {batter} leaves it well.",
+    "No shot offered. {bowler} will think about going straighter.",
+    "{batter} watches it all the way into the gloves.",
+    "Left on length by {batter}, and the over stays quiet."
+  ],
+  "dot:mistimed heave": [
+    "{batter} swings and misses. {bowler} grins.",
+    "Wild heave from {batter} and the ball is nowhere near the bat.",
+    "{batter} goes hard at it and finds only air.",
+    "Swing and a miss. {bowler} has won that one.",
+    "{batter} tries to clear the ground and gets nothing on it.",
+    "Big shot, no contact. {bowler} is away with it.",
+    "{batter} throws the hands at it and the ball beats everything.",
+    "Fresh air. {batter} will want that one again."
+  ],
+  "dot:inside edge": [
+    "Inside edge from {batter} and it runs onto the pad.",
+    "{batter} gets an inside edge, and he is lucky it missed the stumps.",
+    "Jammed down, inside edge, nothing comes of it.",
+    "{bowler} nips one back and {batter} survives off the inside edge.",
+    "Thick inside edge into the pad. Hearts in mouths.",
+    "{batter} is beaten for pace, inside edge, no run.",
+    "Close. The inside edge saves {batter} there.",
+    "Inside edge, dead ball, and {bowler} wants to know."
+  ],
+  "dot:outside edge": [
+    "Outside edge from {batter} and it dies before the slips.",
+    "{bowler} finds the edge, but it falls short.",
+    "Thin edge, no catch. {batter} rides his luck.",
+    "{batter} feels for it and the edge drops safe.",
+    "Edged and dropping short of the cordon.",
+    "{bowler} draws the edge. Nobody there to take it.",
+    "Outside edge, and {batter} gets away with one.",
+    "Beaten on the outside, the edge saving nothing but a run."
+  ],
+
+  "four:cover drive": [
+    "{batter} leans into the drive and sends it through cover. Four.",
+    "Lovely cover drive from {batter}. Four runs, all along the carpet.",
+    "That is the shot of the day. {batter} drives {bowler} through cover for four.",
+    "{batter} gets to the pitch and strokes it away. Four.",
+    "High elbow, full face, four runs through the off side.",
+    "{bowler} overpitches and {batter} punishes him for four.",
+    "Driven on the up by {batter} and it races away. Four.",
+    "{batter} finds the gap at cover. Four more."
+  ],
+  "four:square cut": [
+    "{batter} cuts hard and it flies square. Four.",
+    "Short and wide, and {batter} slaps it away for four.",
+    "{batter} rocks back and cuts {bowler} for four.",
+    "Cut away square of the wicket. Four runs.",
+    "That is width, and {batter} takes the four on offer.",
+    "{batter} throws the hands at it and finds the boundary. Four.",
+    "Late on the cut, but it beats the field. Four.",
+    "{bowler} drops short and {batter} cuts him for four."
+  ],
+  "four:pull": [
+    "{batter} pulls it away. Four runs.",
+    "Short from {bowler} and {batter} pulls him for four.",
+    "That is picked up early and pulled for four.",
+    "{batter} swivels on the pull and beats the fielder. Four.",
+    "Into the ribs, and {batter} helps it away for four.",
+    "{batter} pulls hard and square. The rope stops it.",
+    "Four more, pulled off the back foot by {batter}.",
+    "{bowler} gets the length wrong and {batter} pulls him for four."
+  ],
+  "four:glance": [
+    "{batter} glances it fine. Four.",
+    "Down the leg side, and {batter} tickles it away for four.",
+    "{batter} opens the face and runs it down for four.",
+    "Fine glance beats the fielder. Four runs.",
+    "{bowler} strays onto the pads and {batter} takes four.",
+    "Delicate from {batter}, and it beats the dive. Four.",
+    "Glanced away off the hip. That is four.",
+    "{batter} barely has to move and it goes for four."
+  ],
+  "four:punch off the back foot": [
+    "{batter} punches off the back foot. Four.",
+    "Back foot punch through the off side. Four runs, no risk.",
+    "{batter} stands tall and punches {bowler} for four.",
+    "Beautiful timing from {batter}. Four off the back foot.",
+    "{batter} waits and punches it past the fielder for four.",
+    "That is all timing. Four runs for {batter}.",
+    "Off the back foot, through the gap, four.",
+    "{bowler} sits up and {batter} punches him for four."
+  ],
+  "four:late cut": [
+    "{batter} cuts late and fine. Four.",
+    "Cheeky from {batter}, cutting it late past the keeper. Four.",
+    "{batter} steers it down to the rope. Four.",
+    "That is soft hands and sharp thinking. Four.",
+    "Late cut, beaten the fielder, four runs.",
+    "{batter} dabs it late and it beats everyone. Four.",
+    "Clever from {batter}, and {bowler} will not enjoy that. Four.",
+    "Opened the face late and found the boundary."
+  ],
+
+  "six:lofted drive": [
+    "{batter} lofts it straight back over {bowler}. Six.",
+    "That is clean hitting from {batter}. Six runs.",
+    "{batter} gets under it and clears the rope. Six.",
+    "Lofted drive, flat and hard, and it is gone. Six.",
+    "{bowler} pitches it up and {batter} hits him for six.",
+    "Straight down the ground. {batter} has hit that for six.",
+    "{batter} launches it. Six all the way.",
+    "That is out of the middle. Six for {batter}."
+  ],
+  "six:slog": [
+    "{batter} swings across the line and it sails away. Six.",
+    "Slogged, and it clears the rope. Six.",
+    "{batter} backs away and heaves {bowler} for six.",
+    "Not pretty, but it goes the distance. Six.",
+    "{batter} throws everything at it. Six runs.",
+    "That is a big swing and a bigger six.",
+    "{bowler} gets slogged over the leg side. Six.",
+    "{batter} connects, and the crowd gets a souvenir. Six."
+  ],
+  "six:pull": [
+    "{batter} pulls it into the stands. Six.",
+    "Short, and {batter} pulls {bowler} for six.",
+    "Picked up off the hip and deposited over the rope. Six.",
+    "{batter} swivels and pulls for six.",
+    "That is a fearless pull. Six runs.",
+    "{bowler} drops short and pays for it. Six.",
+    "{batter} pulls flat and hard, and it carries. Six.",
+    "Into the ribs, over the rope. Six for {batter}."
+  ],
+  "six:sweep": [
+    "{batter} sweeps it over the rope. Six.",
+    "Slog sweep from {batter}, and it is gone. Six.",
+    "{batter} gets down and sweeps {bowler} for six.",
+    "That is brave and brilliant. Swept for six.",
+    "Down on one knee, and over the boundary. Six.",
+    "{batter} sweeps hard and clears the fielder. Six.",
+    "{bowler} drags his length back and gets swept for six.",
+    "Swept flat into the crowd. Six runs."
+  ],
+
+  "runs:1": [
+    "{batter} works it away for a single.",
+    "Pushed into the gap, and they take one.",
+    "A single to keep the strike ticking.",
+    "{batter} nudges it and runs a single.",
+    "Worked off the pads for one.",
+    "Quick single. {batter} turns it into the leg side.",
+    "{batter} drops it and runs. A single.",
+    "One run, and {batter} is away."
+  ],
+  "runs:2": [
+    "{batter} drives and they come back for two.",
+    "Two runs, well run by {batter}.",
+    "Into the gap, and they turn for the second.",
+    "{batter} places it and takes two.",
+    "Good running. Two to {batter}.",
+    "A couple for {batter}, pushed into the off side.",
+    "{batter} finds the gap and they run two.",
+    "Two more, and {bowler} will not be pleased."
+  ],
+  "runs:3": [
+    "{batter} finds the gap and they run three.",
+    "Three runs, and the fielder does well to cut it off.",
+    "Into the deep, and they come back for three.",
+    "Hard running from {batter}. Three.",
+    "{batter} drives into the outfield and takes three.",
+    "Three to {batter}, just short of the rope.",
+    "They run three, and {batter} is breathing hard.",
+    "Placed into the deep for three."
+  ],
+
+  "wicket:bowled": [
+    "{bowler} knocks over {playerOut}. Bowled him.",
+    "Through the gate. {playerOut} is bowled.",
+    "That is castled. {bowler} has {playerOut}.",
+    "The stumps are rearranged. {playerOut} has to go.",
+    "{bowler} beats him for pace and hits the timber.",
+    "Bowled. {playerOut} plays all around it.",
+    "Off stump is out of the ground. Lovely bowling from {bowler}.",
+    "{playerOut} misses, {bowler} does not. Bowled."
+  ],
+  "wicket:caught": [
+    "{playerOut} finds {fielder} in the deep. Caught.",
+    "Up goes the catch, and {fielder} takes it. {playerOut} is gone.",
+    "Caught by {fielder} off {bowler}. {playerOut} has to walk.",
+    "{playerOut} picks out the fielder. Safely held by {fielder}.",
+    "Straight down the throat of {fielder}. {bowler} has his man.",
+    "{fielder} settles under it and takes the catch.",
+    "Caught. {playerOut} is undone by {bowler}.",
+    "{fielder} judges it well and {playerOut} is out."
+  ],
+  "wicket:lbw": [
+    "Struck on the pad, and the finger goes up. {playerOut} is lbw.",
+    "{bowler} traps {playerOut} in front. Out.",
+    "That is plumb. {playerOut} is given lbw.",
+    "Hit on the knee roll, and {playerOut} has to go.",
+    "{bowler} gets one to nip back and win the lbw.",
+    "No bat on it, and {playerOut} is given out.",
+    "Lbw. {playerOut} was playing across the line.",
+    "{bowler} appeals and gets his man. Lbw."
+  ],
+  "wicket:run out": [
+    "Direct hit from {fielder}, and {playerOut} is run out.",
+    "Terrible mix-up, and {fielder} throws down the stumps.",
+    "{playerOut} is caught short. {fielder} does the damage.",
+    "Run out. {fielder} was lightning on the ball.",
+    "{playerOut} hesitates, and that is all it takes.",
+    "Brilliant work from {fielder}. {playerOut} has to go.",
+    "They go for a risky run and {playerOut} pays for it.",
+    "{fielder} swoops and hits. Run out."
+  ],
+  "wicket:stumped": [
+    "{playerOut} is beaten and stumped by {fielder}.",
+    "Quick hands from {fielder}, and {playerOut} is out of his ground.",
+    "Stumped. {playerOut} came down and never got back.",
+    "{bowler} draws him out and {fielder} finishes it.",
+    "{playerOut} overbalances and the bails are off.",
+    "Smart stumping by {fielder}. {playerOut} is gone.",
+    "Beaten in the flight and stumped.",
+    "{fielder} is up to the stumps and takes it cleanly. Out."
+  ],
+  "wicket:hit wicket": [
+    "{playerOut} has trodden on his own stumps. Hit wicket.",
+    "Unbelievable. {playerOut} is out hit wicket.",
+    "The bail is dislodged by {playerOut} himself.",
+    "Hit wicket. {playerOut} will not want to see that again.",
+    "{playerOut} loses his footing and takes out his own stumps.",
+    "That is a strange way to go. Hit wicket.",
+    "{bowler} gets the wicket without really earning it.",
+    "{playerOut} is out, hit wicket, and he cannot believe it."
+  ],
+
+  "wide": [
+    "That is sprayed down the side. Wide called.",
+    "{bowler} loses his line and the umpire signals a wide.",
+    "Too far across, and it is called a wide.",
+    "Wide. {bowler} will want that one back.",
+    "Down the leg side, and the umpire has his arms out.",
+    "That is a wide, and an extra to the total.",
+    "{bowler} strays and gives away a wide.",
+    "Called wide. {bowler} has to bowl it again."
+  ],
+  "noball": [
+    "Over the line. {bowler} has bowled a no-ball.",
+    "No-ball called. {bowler} must watch his front foot.",
+    "That is a no-ball, and a free run to the batting side.",
+    "{bowler} oversteps. No-ball.",
+    "The umpire calls no-ball. {bowler} has to come again.",
+    "No-ball, and {batter} gets another go at it.",
+    "{bowler} is well over. No-ball.",
+    "Front foot fault from {bowler}. No-ball."
+  ],
+  "byes": [
+    "It beats everyone and they run through for extras.",
+    "Off the pad and away. The umpire signals leg byes.",
+    "{batter} misses, the keeper misses, and they run.",
+    "Extras, and {bowler} will not be charged for those.",
+    "Past the keeper and they take what is going.",
+    "The umpire signals byes. Runs that nobody really earned.",
+    "Off the body and away for leg byes.",
+    "A gift of extras to the batting side."
+  ]
+}
