@@ -1,7 +1,9 @@
 // Wicket alerts by Web Push.
 import { Router } from 'express';
 import { z } from 'zod';
-import webpush from 'web-push';
+// web-push 4 is pure ESM with named exports and no default, though @types/web-push 3
+// still declares one. Importing the names is both correct at runtime and clearer.
+import { sendNotification, setVapidDetails } from 'web-push';
 import { config } from '../config.ts';
 import { query } from '../db.ts';
 import { badRequest } from './errors.ts';
@@ -13,7 +15,7 @@ export function setUpPush(): boolean {
     console.warn('[push] no VAPID keys, so wicket alerts are off');
     return false;
   }
-  webpush.setVapidDetails(config.VAPID_SUBJECT, config.VAPID_PUBLIC_KEY, config.VAPID_PRIVATE_KEY);
+  setVapidDetails(config.VAPID_SUBJECT, config.VAPID_PUBLIC_KEY, config.VAPID_PRIVATE_KEY);
   ready = true;
   return true;
 }
@@ -94,7 +96,7 @@ export async function alertWicket(
 
   for (const sub of subs) {
     try {
-      await webpush.sendNotification(
+      await sendNotification(
         { endpoint: sub.endpoint, keys: sub.keys },
         payload,
         { TTL: 120 },

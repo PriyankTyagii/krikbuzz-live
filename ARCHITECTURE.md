@@ -62,11 +62,76 @@ endpoint ever returns a seed, an unbowled ball, or the salt of an over that has 
 
 ## Data model
 
-Thirteen tables. The `balls` table is the one that matters — everything else is derived from it or
-points at it. See [server/migrations/001_init.sql](server/migrations/001_init.sql) for the exact
-DDL, and the "Data model" section of [SPEC.md](SPEC.md) for why each key is shaped the way it is.
+Thirteen tables. `balls` is the one that matters — everything else is derived from it or
+points at it. The exact DDL is
+[server/migrations/001_init.sql](server/migrations/001_init.sql).
 
-_(Filled in as the phases land.)_
+| Table | Holds | The key worth noticing |
+| --- | --- | --- |
+| `users` | Fans, guests and the admin | `email` is unique and always stored lower case, so the same address in a different letter case is the same account |
+| `matches` | One row per match, and where it is up to | `last_seq` never goes back, even when a new game starts |
+| `games` | One row per game, with its seed | The seed is secret until the game ends |
+| `overs` | All 40 overs of every game, sealed | `salt` and `codes` stay hidden until `ended` |
+| `balls` | Every delivery ever bowled | `PRIMARY KEY (match_id, seq)` — two leaders can never write the same ball |
+| `ai_lines` | Commentary written up to three overs ahead | Keyed by `ball_index`, so a restart does not pay for the same line twice |
+| `predictions` | One pick per fan per over | `PRIMARY KEY (match_id, game_no, innings, over, user_id)` |
+| `chat_messages` | Every message, including blocked ones | A partial index on `status = 'posted'` keeps the room read cheap |
+| `asks` | Every question and its answer | `as_of_seq` is what makes an answer reviewable later |
+| `innings_summaries` | The wrap-up for each innings | |
+| `ai_calls` | The daily budget, by US Pacific date | |
+| `ai_cache` | Moderation verdicts, by cleaned-up text | |
+| `push_subscriptions` | Devices wanting wicket alerts | `last_sent_at` enforces one alert every two minutes |
+
+Three keys carry most of the correctness:
+
+**`PRIMARY KEY (match_id, seq)` on `balls`.** Two instances can never write the same ball.
+The advisory lock means it should never come to that, but if the lock were ever wrong,
+the second writer would get a constraint violation rather than a duplicate delivery.
+
+**The game number is part of the prediction key.** Without it, a fan who picked over 5 in
+one game could never pick over 5 again.
+
+**`runs` is a generated column.** `runs_bat + extras` is computed by Postgres and stored,
+so a review that re-adds the total in SQL cannot disagree with the application about what
+a delivery was worth.
+
+Balls take about 350 MB by 31 January, so nothing needs deleting.
+
+## Why a pick cannot arrive late
+
+The obvious version — read the open over, check it, then insert — has a window between the
+check and the insert. A prototype that did it that way let 140 late picks in out of 24,407.
+
+The version here is one statement:
+
+```sql
+INSERT INTO predictions (match_id, game_no, innings, over, user_id, bucket)
+SELECT m.id, m.open_game, m.open_innings, m.open_over, $4, $5
+FROM matches m
+WHERE m.id = $1 AND m.open_innings = $2 AND m.open_over = $3
+FOR SHARE OF m
+ON CONFLICT DO NOTHING
+RETURNING game_no, innings, over, bucket;
+```
+
+`FOR SHARE OF m` makes the pick and the over's first ball queue for the same match row, so
+one of them always comes first. The ball's transaction takes `FOR UPDATE` on that row and
+moves the open over on; a pick that arrives after it simply finds no matching row.
+
+No row back means 409, and the code reads the open over again only to choose which 409 it
+was: the same over is `already_predicted`, an earlier one `over_locked`, a later one
+`over_not_open`.
+
+## Why chat is exactly five in ten seconds
+
+Counting in the application let up to ten messages through when a fan sent ten at once. The
+fix is `pg_advisory_xact_lock(hashtextextended(user_id::text, 0))` inside the transaction
+that counts and inserts, so one fan's messages are serialised against each other and
+nobody else is slowed down.
+
+Moderation happens **outside** that transaction. The row goes in as `checking`, the lock is
+released, and the verdict is decided afterwards — otherwise a 2.5 second AI call would hold
+the lock open for every message that fan sent.
 
 ## Trade-offs
 
@@ -75,7 +140,17 @@ _(Filled in as the phases land.)_
 | Plain `ws` | Socket.IO | The contract needs a plain WebSocket. Socket.IO speaks its own protocol, so a judge's client could not connect. |
 | Plain SQL through `pg` | An ORM | Locks, unique keys and transactions do the hard work here. An ORM would hide the one thing worth reading. |
 | One Node process serving web, API and sockets | Separate services | One port, so there is no CORS to configure and one health check covers everything. Splitting the socket servers from the API is the next step, not this one. |
-| A scripted game from a seed | A live data feed | Real-match feeds cost time and score nothing, and a script can be sealed before it is bowled. |
-| Node 26's built-in `crypto.argon2` | `bcrypt` or `scrypt` | No native build step, and the async form never blocks the ball feed: 50 hashes at once took 0.6 s against 3.5 s for scrypt. |
+| A scripted game from a seed | A live data feed | Real-match feeds cost time and score nothing, and a script can be sealed before it is bowled and written ahead by the AI. |
+| Node's built-in `crypto.argon2` | `bcrypt` or `scrypt` | No native build step, and the async form never blocks the ball feed: 50 hashes at once took 0.6 s against 3.5 s for scrypt. |
+| Redis for speed, Postgres for truth | Redis as the source of truth | Killing Redis loses no ball, because every feed also asks Postgres for anything it missed every 400 ms. |
+| A cursor on every socket | Sticky sessions | Railway spreads traffic at random with no sticky sessions, so a reconnect can land on either instance. The fan says where it got to. |
+| Rate limits in memory | Rate limits in Postgres | No database round trip on the hot path. The limits that must be *exact* — five chat messages, one pick per over — are enforced in Postgres instead. |
+| The AI picks the intent; code does the maths | The AI answers directly | The model never sees a score, so it has no number to repeat and none to invent. |
+| A hand-read commentary bank | AI commentary per ball | One call per ball would need 34,560 a day, far above any free limit. The AI writes three overs ahead instead, and the bank covers the rest. |
 
-_(Expanded as the phases land.)_
+## What breaks first at 100,000 fans
+
+Chat. Balls grow with fans: 100,000 fans and a ball every 2.5 seconds is 40,000 sends a
+second. Chat grows with fans squared — if 1% send one message a minute, that is about 1.7
+million sends a second. Batching helps first (chat is already pushed every 300 ms rather
+than per message), then rooms, then more socket instances behind the API.
