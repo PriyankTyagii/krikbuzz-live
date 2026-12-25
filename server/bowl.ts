@@ -49,9 +49,16 @@ type Totals = { total_runs: number; total_wickets: number; total_legal: number }
  * Bowl the next ball of a match.
  * Returns null only if the match row is missing, which cannot happen after start-up.
  */
+export type CommentaryWriter = (input: {
+  script: GameScript;
+  gameNo: number;
+  ballIndex: number;
+  ball: ScriptedBall;
+}) => Promise<{ text: string; source: 'ai' | 'bank' }>;
+
 export async function bowlBall(
   matchId: string,
-  commentaryFor: (script: GameScript, ballIndex: number, ball: ScriptedBall) => Promise<{ text: string; source: 'ai' | 'bank' }>,
+  commentaryFor: CommentaryWriter,
 ): Promise<BowlResult | null> {
   return transaction(async (sql) => {
     // 1. Lock the match row. Everything below reads a settled match.
@@ -121,7 +128,7 @@ export async function bowlBall(
 
     const target = scripted.innings === 2 ? script.target : null;
     const seq = match.last_seq + 1;
-    const commentary = await commentaryFor(script, ballIndex, scripted);
+    const commentary = await commentaryFor({ script, gameNo, ballIndex, ball: scripted });
 
     await sql.query(
       `INSERT INTO balls (
