@@ -11,7 +11,13 @@ import { checkLine, factsOf, fallbackKey, fillPlaceholders, shortName, situation
 import { askModel } from './llm.ts';
 import bank from './bank.json' with { type: 'json' };
 
-const BANK = bank as Record<string, string[]>;
+// bank.json carries a `_comment` key explaining itself, which JSON has no other place for.
+// Keep only the entries that are actually lists of lines.
+const BANK: Record<string, string[]> = Object.fromEntries(
+  Object.entries(bank as Record<string, unknown>).filter(
+    (entry): entry is [string, string[]] => Array.isArray(entry[1]),
+  ),
+);
 
 /** A bank line not seen in the last 30 balls, so the feed does not read as a loop. */
 const RECENT_LIMIT = 30;

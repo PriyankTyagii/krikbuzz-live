@@ -31,7 +31,7 @@ function argon2Async(password: string, salt: Buffer): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     argon2('argon2id', { message: password, nonce: salt, ...ARGON2 }, (err, tag) => {
       if (err) reject(err);
-      else resolve(Buffer.from(tag as ArrayBufferLike));
+      else resolve(tag);
     });
   });
 }
