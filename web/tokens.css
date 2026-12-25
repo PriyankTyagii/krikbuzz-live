@@ -1,0 +1,81 @@
+/* A day match with a night screen. Every pair here clears 6:1 contrast. */
+@import '@fontsource-variable/archivo';
+
+:root {
+  --page: #f1f5f0;
+  --card: #ffffff;
+  --ink: #14231b;
+  --quiet: #4c5e54;
+  --grass: #0f6b3c;
+  --wicket: #b4232a;
+  --four: #1d5fa8;
+  --six: #6a2c91;
+  --amber: #f2b705;
+  --screen: #0b1116;
+  --screen-ink: #f4f7f5;
+  --stands: #3ddc84;
+  --overturned: #ff6b63;
+  --call: #ffc533;
+
+  --line: #dbe3dd;
+  --radius: 10px;
+  --gap: 12px;
+
+  --font: 'Archivo Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-text-size-adjust: 100%;
+  overflow-x: hidden;
+}
+
+/* Scores are the one piece of show: wide, heavy and tabular so digits do not jump. */
+.score-figure {
+  font-variation-settings: 'wdth' 75, 'wght' 800;
+  font-variant-numeric: tabular-nums;
+  font-size: 56px;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--grass);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+
+.quiet {
+  color: var(--quiet);
+}
