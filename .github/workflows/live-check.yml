@@ -1,0 +1,37 @@
+# E3: a daily check of the live link.
+# A failed run emails you, because GitHub notifies the actor on a failed scheduled workflow.
+name: Daily live check
+
+on:
+  schedule:
+    # 03:30 UTC is 9:00 AM IST.
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+
+      - name: The live link answers
+        run: |
+          if [ -z "${{ vars.LIVE_URL }}" ]; then
+            echo "Set the LIVE_URL repository variable to the deployed URL."
+            exit 1
+          fi
+          curl --fail --silent --show-error "${{ vars.LIVE_URL }}/api/health"
+
+      - name: Contract tests against the live link
+        env:
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: npm run test:contract -- "${{ vars.LIVE_URL }}"
+
+      - name: Fifty fans on the live link
+        run: npm run load -- "${{ vars.LIVE_URL }}" --fans 50 --drop 10
