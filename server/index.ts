@@ -3,6 +3,7 @@
 // Start-up order matters. Migrations run first, then the match rows exist, then every
 // feed is filled from Postgres, and only then does the socket listener open. A fan must
 // never connect to a feed that has not caught up.
+import compression from 'compression';
 import express from 'express';
 import helmet from 'helmet';
 import { createServer } from 'node:http';
@@ -23,7 +24,7 @@ import { ensureGame, loadScript } from './games.ts';
 import { isHealthy, watchBalls } from './liveness.ts';
 import { askRoutes } from './routes/ask.ts';
 import { authRoutes, ensureAdmin } from './routes/auth.ts';
-import { chatRoutes, chatSince } from './routes/chat.ts';
+import { chatJustPosted, chatRoutes } from './routes/chat.ts';
 import { matchRoutes } from './routes/matches.ts';
 import { predictionRoutes } from './routes/predictions.ts';
 import { alertWicket, pushRoutes, setUpPush } from './routes/push.ts';
@@ -104,7 +105,9 @@ async function main(): Promise<void> {
     });
     await bus.subscribe(overChannel(match.id), (payload) => feed.broadcast(payload));
     await bus.subscribe(inningsChannel(match.id), (payload) => feed.broadcast(payload));
-    await bus.subscribe(chatChannel(match.id), () => void pushChat(match.id));
+    await bus.subscribe(chatChannel(match.id), () => {
+      pushChat(match.id).catch((err: Error) => console.warn('[chat] push failed:', err.message));
+    });
   }
 
   // The safety net. Redis makes it fast; this makes it correct.
@@ -117,21 +120,18 @@ async function main(): Promise<void> {
   });
 
   // Chat is pushed in batches, not per message, because chat grows with fans squared.
-  const lastChatId = new Map<string, number>();
-  for (const match of MATCHES) {
-    const newest = await one<{ id: number }>(
-      "SELECT id FROM chat_messages WHERE match_id = $1 AND status = 'posted' ORDER BY id DESC LIMIT 1",
-      [match.id],
-    );
-    lastChatId.set(match.id, newest?.id ?? 0);
-  }
+  // Remember what was pushed for a minute, well past the ten seconds each read looks back.
+  const pushedChat = new Map<number, number>();
 
   async function pushChat(matchId: string): Promise<void> {
     const feed = feeds.get(matchId);
     if (!feed || feed.fanCount === 0) return;
-    const messages = await chatSince(matchId, lastChatId.get(matchId) ?? 0);
+    // No await between the filter and the marking, so two pushes at once never repeat one.
+    const messages = (await chatJustPosted(matchId)).filter((m) => !pushedChat.has(m.id));
     if (messages.length === 0) return;
-    lastChatId.set(matchId, messages[messages.length - 1]!.id);
+    const now = Date.now();
+    for (const m of messages) pushedChat.set(m.id, now);
+    for (const [id, at] of pushedChat) if (now - at > 60_000) pushedChat.delete(id);
     feed.broadcast(JSON.stringify({ type: 'chat', messages }));
   }
 
@@ -210,7 +210,7 @@ async function main(): Promise<void> {
       await alertWicket(matchId, {
         title: `Wicket! ${result.ball.score.batting} ${result.ball.score.runs}-${result.ball.score.wickets}`,
         body: `${result.ball.wicket.playerOut} is out, ${result.ball.wicket.kind}, off ${result.ball.bowler}.`,
-        url: `/?match=${matchId}`,
+        url: `/live?match=${matchId}`,
       }).catch((err: Error) => console.warn('[push] wicket alert failed:', err.message));
     }
 
@@ -252,15 +252,28 @@ async function main(): Promise<void> {
         ? {
             directives: {
               'default-src': ["'self'"],
-              'connect-src': ["'self'", 'ws:', 'wss:'],
+              'connect-src': [
+                "'self'",
+                'ws:',
+                'wss:',
+                // Google sign-in, through Firebase.
+                'https://identitytoolkit.googleapis.com',
+                'https://securetoken.googleapis.com',
+              ],
+              'script-src': ["'self'", 'https://apis.google.com'],
+              'frame-src': config.FIREBASE_AUTH_DOMAIN ? [`https://${config.FIREBASE_AUTH_DOMAIN}`] : ["'none'"],
               'img-src': ["'self'", 'data:'],
               'style-src': ["'self'", "'unsafe-inline'"],
             },
           }
         : false,
       crossOriginEmbedderPolicy: false,
+      // The sign-in pop-up has to be able to report back to the page that opened it.
+      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
     }),
   );
+  // The script and the ball history shrink to about a quarter, which a phone on 4G feels.
+  app.use(compression());
   app.use(express.json({ limit: '16kb' }));
   // Railway sits in front of us, so req.ip must read the forwarded header for rate limits.
   app.set('trust proxy', 1);
@@ -299,7 +312,9 @@ async function main(): Promise<void> {
 
   // The built web app. Anything that is not an API or socket path serves index.html,
   // so the browser's own routes survive a hard refresh.
-  app.use(express.static(join(root, 'dist'), { index: false, maxAge: isProd ? '1h' : 0 }));
+  // Vite puts a hash in every asset name, so those never change and can be kept for good.
+  app.use('/assets', express.static(join(root, 'dist', 'assets'), { immutable: true, maxAge: '1y', fallthrough: false }));
+  app.use(express.static(join(root, 'dist'), { index: false, maxAge: 0 }));
   app.get(/^\/(?!api\/|ws(\?|$)).*/, (_req, res) => {
     res.sendFile(join(root, 'dist', 'index.html'), (err) => {
       if (err) res.status(503).type('text/plain').send('Web app not built yet. Run: npm run build');
@@ -308,7 +323,12 @@ async function main(): Promise<void> {
 
   // Express 5 hands errors thrown inside async routes to this, which is why
   // no route above needs its own try/catch.
-  app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  app.use((err: Error & { status?: number }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    // Broken JSON or an oversized body is the caller's mistake, not a server error.
+    if (err.status && err.status >= 400 && err.status < 500 && !res.headersSent) {
+      res.status(err.status).json({ error: 'bad_request', message: 'That request could not be read.' });
+      return;
+    }
     console.error('[api]', err);
     if (res.headersSent) return;
     res.status(500).json({ error: 'server_error', message: 'Something went wrong on our side.' });
