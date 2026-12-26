@@ -1,29 +1,31 @@
 // Fan chat, and the one review per innings for a blocked message.
-import { useEffect, useRef, useState } from 'react';
-import { ApiError, calls, type ChatMessage, type Review } from '../api.ts';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ApiError, calls, type ChatMessage, type Review, type User } from '../api.ts';
 import type { Live } from '../useLive.ts';
 
-type Blocked = { messageId: number; text: string; message: string; reviewsLeft: number };
+const MAX = 280;
 
 export function Chat({
   matchId,
   live,
-  signedIn,
-  onNeedAccount,
+  user,
+  ensureUser,
   onReview,
 }: {
   matchId: string;
   live: Live;
-  signedIn: boolean;
-  onNeedAccount(): void;
+  user: User | null;
+  ensureUser(): Promise<User>;
   onReview(review: Review): void;
 }) {
   const [history, setHistory] = useState<ChatMessage[] | null>(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [blocked, setBlocked] = useState<Blocked | null>(null);
+  const [blockedId, setBlockedId] = useState<number | null>(null);
   const list = useRef<HTMLUListElement>(null);
+  /** Follow new messages only while the fan is at the bottom, never while reading back. */
+  const following = useRef(true);
 
   useEffect(() => {
     calls
@@ -32,128 +34,132 @@ export function Chat({
       .catch(() => setHistory([]));
   }, [matchId]);
 
-  // The socket pushes new messages every 300 ms; merge them with what we loaded.
   const messages = mergeById(history ?? [], live.chat);
 
   useEffect(() => {
     const node = list.current;
-    if (node) node.scrollTop = node.scrollHeight;
+    if (node && following.current) node.scrollTop = node.scrollHeight;
   }, [messages.length]);
 
-  async function send(): Promise<void> {
+  async function send(event: FormEvent): Promise<void> {
+    event.preventDefault();
     const saying = text.trim();
-    if (!saying) return;
-    if (!signedIn) {
-      onNeedAccount();
-      return;
-    }
+    if (!saying || sending) return;
 
     setSending(true);
     setProblem(null);
-    setBlocked(null);
-
+    setBlockedId(null);
     try {
+      await ensureUser();
       const out = await calls.say(matchId, saying);
+      following.current = true;
       setHistory((held) => mergeById(held ?? [], [out.message]));
       setText('');
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) {
-        // Nobody else saw it. The fan can send it to the Third Umpire.
-        const body = err as ApiError & { messageId?: number };
-        setBlocked({
-          messageId: Number((body as unknown as { messageId?: number }).messageId ?? 0),
-          text: saying,
-          message: err.message,
-          reviewsLeft: 1,
-        });
+        setBlockedId(Number(err.body.messageId) || null);
+        setProblem('That message was blocked as abusive. Nobody else saw it.');
       } else if (err instanceof ApiError && err.status === 429) {
-        setProblem(err.message);
+        setProblem('You are sending too fast. Wait a few seconds.');
       } else {
-        setProblem('Message not sent. Try again.');
+        setProblem('Your message was not sent. Try again.');
       }
     } finally {
       setSending(false);
     }
   }
 
+  async function review(messageId: number): Promise<void> {
+    try {
+      const out = await calls.reviewChat(messageId);
+      onReview(out.review);
+      if (out.review.decision === 'overturned') setText('');
+      setBlockedId(null);
+      setProblem(null);
+    } catch {
+      setProblem('That did not work. Try again.');
+    }
+  }
+
   return (
-    <div className="stack">
-      <section className="card" aria-label="Fan chat">
-        <h2 className="panel-title" style={{ marginTop: 0 }}>
-          Chat
-        </h2>
+    <section className="section chat" aria-labelledby="chat-title">
+      <h2 id="chat-title">Fan chat</h2>
 
-        {history === null ? (
-          <>
-            <div className="skeleton skeleton-row" />
-            <div className="skeleton skeleton-row" />
-          </>
-        ) : messages.length === 0 ? (
-          <p className="empty">No messages yet. What did you make of that last ball?</p>
-        ) : (
-          <ul className="messages" ref={list}>
-            {messages.map((m) => (
-              <li key={m.id}>
-                <span className="who">{m.name}</span>{' '}
-                <span className="quiet" style={{ fontSize: 12 }}>
-                  {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+      <ul
+        className="messages"
+        ref={list}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+        }}
+      >
+        {history !== null && messages.length === 0 && (
+          <li className="empty">Nobody has said anything yet. Start it off.</li>
+        )}
+        {messages.map((m, i) => {
+          const mine = m.userId === user?.id;
+          const follows = messages[i - 1]?.userId === m.userId; // the same fan, still talking
+          return (
+            <li key={m.id} className={`message${mine ? ' mine' : ''}${follows ? ' follows' : ''}`}>
+              {!mine && (
+                <span className={`avatar avatar-${toneFor(m.userId)}`} aria-hidden="true">
+                  {follows ? '' : m.name.charAt(0).toUpperCase()}
                 </span>
-                <div>{m.text}</div>
-              </li>
-            ))}
-          </ul>
-        )}
+              )}
+              <div className="bubble">
+                <p className={follows ? 'visually-hidden' : 'bubble-name'}>
+                  {mine ? 'You' : m.name} <time dateTime={m.createdAt}>{clock(m.createdAt)}</time>
+                </p>
+                <p>{m.text}</p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
 
-        <div className="composer">
-          <label htmlFor="say" className="visually-hidden">
-            Your message
-          </label>
-          <input
-            id="say"
-            type="text"
-            value={text}
-            maxLength={280}
-            placeholder={signedIn ? 'Say something about that ball' : 'Sign in to join the chat'}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !sending) void send();
-            }}
-          />
-          <button type="button" className="button" disabled={sending || text.trim().length === 0} onClick={() => void send()}>
-            Send
-          </button>
-        </div>
-        <p className="quiet" style={{ fontSize: 13, margin: '6px 0 0' }}>
-          {text.length}/280 &middot; five messages every ten seconds
-        </p>
-
-        {problem && <p className="problem">{problem}</p>}
-
-        {blocked && (
-          <div className="problem" style={{ marginTop: 10 }}>
-            <p style={{ marginTop: 0 }}>{blocked.message}</p>
-            <button
-              type="button"
-              className="button"
-              onClick={() => {
-                void calls
-                  .reviewChat(blocked.messageId)
-                  .then((out) => {
-                    onReview(out.review);
-                    if (out.review.decision === 'overturned') setText('');
-                    setBlocked(null);
-                  })
-                  .catch(() => setProblem('The review could not be started.'));
-              }}
-            >
-              Send it to the Third Umpire
+      {problem && (
+        <p className="error" role="alert">
+          {problem}{' '}
+          {blockedId !== null && (
+            <button type="button" className="link" onClick={() => void review(blockedId)}>
+              Ask for a second look
             </button>
-          </div>
-        )}
-      </section>
-    </div>
+          )}
+        </p>
+      )}
+
+      <form className="composer" onSubmit={(e) => void send(e)}>
+        <label htmlFor="say" className="visually-hidden">
+          Message
+        </label>
+        <input
+          id="say"
+          name="message"
+          type="text"
+          autoComplete="off"
+          enterKeyHint="send"
+          value={text}
+          maxLength={MAX}
+          placeholder="Say something…"
+          onChange={(e) => setText(e.target.value)}
+        />
+        <button type="submit" className="button" disabled={sending}>
+          Send
+        </button>
+      </form>
+      {text.length > MAX - 40 && <p className="quiet">{MAX - text.length} characters left</p>}
+    </section>
   );
 }
+
+/** A fan keeps the same one of four colours for as long as they talk. */
+function toneFor(userId: string): number {
+  let sum = 0;
+  for (const c of userId) sum = (sum * 31 + c.charCodeAt(0)) % 9973;
+  return sum % 4;
+}
+
+const clock = (at: string): string => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 /** The socket and the history overlap, so merge on id rather than appending blindly. */
 function mergeById(a: readonly ChatMessage[], b: readonly ChatMessage[]): ChatMessage[] {
