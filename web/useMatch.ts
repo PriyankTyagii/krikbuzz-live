@@ -33,7 +33,7 @@ export function useMatch(matchId: string) {
   }, [live.lastOver, matchId]);
 
   /**
-   * Nobody fills in a form to make a pick. The first pick or message makes a guest account
+   * Nobody fills in a form to make a pick. The first pick makes a guest account
    * quietly, and signing up later keeps its points.
    */
   const ensureUser = useCallback(async (): Promise<User> => {

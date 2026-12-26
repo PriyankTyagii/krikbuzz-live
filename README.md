@@ -40,7 +40,7 @@ AI features fall back to their non-AI answers.
 
 | Role | Email | Password |
 | --- | --- | --- |
-| Fan | just pick or chat: a guest account is made on the first tap | no password needed |
+| Fan | just make a pick: a guest account is made on the first tap (chat needs a real account) | no password needed |
 | Admin | the `ADMIN_EMAIL` you set | the `ADMIN_PASSWORD` you set |
 
 Watching needs no login. A guest who later creates an account, by email or with Google, keeps

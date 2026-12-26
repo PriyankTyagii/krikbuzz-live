@@ -109,10 +109,19 @@ export async function maybeUser(req: Request, _res: Response, next: NextFunction
   next();
 }
 
-/** Predicting and chatting need a fan. Watching does not. */
+/** Predicting needs a fan, and a guest will do. Watching needs nobody. */
 export function requireFan(req: Request, res: Response, next: NextFunction): void {
   if (!req.user) {
     res.status(401).json({ error: 'not_signed_in', message: 'Sign in to do that.' });
+    return;
+  }
+  next();
+}
+
+/** Chat needs a real account, so there is somebody behind every message. */
+export function requireAccount(req: Request, res: Response, next: NextFunction): void {
+  if (!req.user || req.user.kind === 'guest') {
+    res.status(req.user ? 403 : 401).json({ error: 'not_signed_in', message: 'Sign in to chat.' });
     return;
   }
   next();

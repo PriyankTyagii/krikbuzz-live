@@ -6,7 +6,7 @@
 // 2.5 second AI call never holds the lock open.
 import { Router } from 'express';
 import { z } from 'zod';
-import { requireFan } from '../auth.ts';
+import { requireAccount } from '../auth.ts';
 import { currentPosition } from '../balls.ts';
 import { one, query, transaction } from '../db.ts';
 import { moderate } from '../ai/moderate.ts';
@@ -25,7 +25,7 @@ export type ChatDeps = {
 export function chatRoutes(deps: ChatDeps): Router {
   const routes = Router();
 
-  routes.post('/:id/chat', requireFan, async (req, res) => {
+  routes.post('/:id/chat', requireAccount, async (req, res) => {
     const matchId = param(req.params.id);
     if (!deps.knownMatch(matchId)) {
       notFound(res, 'match');

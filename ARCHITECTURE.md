@@ -142,7 +142,7 @@ Going by id would skip a message whose check took longer than the one sent after
 
 ## Who a fan is
 
-A first pick or message quietly makes a guest. Creating an account, by email or Google, updates
+A first pick quietly makes a guest. Chat needs a real account, checked by `requireAccount` on the server. Creating an account, by email or Google, updates
 that same row, so the fan's points stay theirs.
 
 Sign-in is its own page, `/login?next=…`, so every route in ends back where the fan was.

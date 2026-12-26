@@ -1,6 +1,6 @@
 // Fan chat, and the one review per innings for a blocked message.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ApiError, calls, type ChatMessage, type Review, type User } from '../api.ts';
+import { ApiError, calls, savedToken, type ChatMessage, type Review, type User } from '../api.ts';
 import type { Live } from '../useLive.ts';
 
 const MAX = 280;
@@ -9,13 +9,11 @@ export function Chat({
   matchId,
   live,
   user,
-  ensureUser,
   onReview,
 }: {
   matchId: string;
   live: Live;
   user: User | null;
-  ensureUser(): Promise<User>;
   onReview(review: Review): void;
 }) {
   const [history, setHistory] = useState<ChatMessage[] | null>(null);
@@ -34,6 +32,9 @@ export function Chat({
       .catch(() => setHistory([]));
   }, [matchId]);
 
+  // Anyone can read along. Talking needs an account, and the server checks that too.
+  const signedOut = user ? user.kind === 'guest' : !savedToken();
+
   const messages = mergeById(history ?? [], live.chat);
 
   useEffect(() => {
@@ -50,7 +51,6 @@ export function Chat({
     setProblem(null);
     setBlockedId(null);
     try {
-      await ensureUser();
       const out = await calls.say(matchId, saying);
       following.current = true;
       setHistory((held) => mergeById(held ?? [], [out.message]));
@@ -59,6 +59,8 @@ export function Chat({
       if (err instanceof ApiError && err.status === 422) {
         setBlockedId(Number(err.body.messageId) || null);
         setProblem('That message was blocked as abusive. Nobody else saw it.');
+      } else if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        setProblem('Sign in to chat.');
       } else if (err instanceof ApiError && err.status === 429) {
         setProblem('You are sending too fast. Wait a few seconds.');
       } else {
@@ -94,7 +96,7 @@ export function Chat({
         }}
       >
         {history !== null && messages.length === 0 && (
-          <li className="empty">Nobody has said anything yet. Start it off.</li>
+          <li className="empty">No messages yet. Be the first to say something.</li>
         )}
         {messages.map((m, i) => {
           const mine = m.userId === user?.id;
@@ -128,6 +130,11 @@ export function Chat({
         </p>
       )}
 
+      {signedOut ? (
+        <a className="button chat-join" href="/login?next=%2Flive%23chat">
+          Sign in to chat
+        </a>
+      ) : (
       <form className="composer" onSubmit={(e) => void send(e)}>
         <label htmlFor="say" className="visually-hidden">
           Message
@@ -147,6 +154,7 @@ export function Chat({
           Send
         </button>
       </form>
+      )}
       {text.length > MAX - 40 && <p className="quiet">{MAX - text.length} characters left</p>}
     </section>
   );
