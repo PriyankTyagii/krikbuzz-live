@@ -2,21 +2,22 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0F6B3C" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#123B27" />
     <title>Krikbuzz Live</title>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon.svg" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Krikbuzz" />
     <meta
       name="description"
-      content="An always-on cricket match centre where any claim can go to a Third Umpire."
+      content="Live cricket scores, ball by ball. Pick the next over, chat with fans and ask about the match."
     />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Painted before the script arrives, so the board is there from the first frame. -->
+    <div id="root"><div style="background: #123b27; height: 330px"></div></div>
     <script type="module" src="/main.tsx"></script>
   </body>
 </html>

@@ -1,13 +1,13 @@
 {
   "name": "Krikbuzz Live",
   "short_name": "Krikbuzz",
-  "description": "An always-on cricket match centre where any claim can go to a Third Umpire.",
-  "start_url": "/",
+  "description": "Live cricket scores, ball by ball.",
+  "start_url": "/live",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#F1F5F0",
-  "theme_color": "#0F6B3C",
+  "background_color": "#FFFFFF",
+  "theme_color": "#123B27",
   "icons": [
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
   ]
