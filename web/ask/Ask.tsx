@@ -1,8 +1,9 @@
-// Ask the match: a question box with a mic, four suggestions, "Let the AI add it up",
-// and a Review button on every answer.
+// Ask the match: a question box, a mic where the browser has one, and the answers so far.
 import { useEffect, useRef, useState } from 'react';
 import type { Ball } from '#shared/types.ts';
 import { ApiError, calls, type AskAnswer, type Review } from '../api.ts';
+import { Icon } from '../Icon.tsx';
+import { SeeMore } from '../SeeMore.tsx';
 
 /** The browser's own speech recognition, which only some browsers have. */
 type Recognition = {
@@ -24,6 +25,10 @@ function recognitionMaker(): (new () => Recognition) | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+type Entry = { id: number; question: string; answer: AskAnswer | null; problem: string | null };
+
+const FALLBACK = ['Who is the top scorer?', 'What is the run rate?', 'Which was the best over?', 'How many extras?'];
+
 export function Ask({
   matchId,
   onReview,
@@ -34,167 +39,144 @@ export function Ask({
   readBalls(seqs: number[]): Ball[];
 }) {
   const [question, setQuestion] = useState('');
-  const [answer, setAnswer] = useState<AskAnswer | null>(null);
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [limit, setLimit] = useState(2);
   const [asking, setAsking] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestions, setSuggestions] = useState<string[]>(FALLBACK);
   const [listening, setListening] = useState(false);
   const recogniser = useRef<Recognition | null>(null);
+  const nextId = useRef(1);
 
-  // The mic is hidden where the browser has no speech recognition, rather than
-  // shown and broken.
-  const canListen = recognitionMaker() !== null;
+  // No mic button where the browser has no speech recognition, rather than a broken one.
+  const Maker = recognitionMaker();
 
   useEffect(() => {
     calls
       .suggestions(matchId)
       .then((out) => setSuggestions(out.suggestions))
-      .catch(() =>
-        setSuggestions(['Who is the top scorer?', 'What is the run rate?', 'How many extras?', 'Which was the best over?']),
-      );
+      .catch(() => {});
   }, [matchId]);
 
-  async function ask(saying: string, raw = false): Promise<void> {
+  async function ask(saying: string, options: { raw?: boolean; aloud?: boolean } = {}): Promise<void> {
     const asked = saying.trim();
-    if (asked.length < 2) return;
+    if (asked.length < 2 || asking) return;
 
+    const id = nextId.current++;
+    const put = (change: Partial<Entry>): void =>
+      setEntries((held) => held.map((e) => (e.id === id ? { ...e, ...change } : e)));
+
+    setEntries((held) => [{ id, question: asked, answer: null, problem: null }, ...held].slice(0, 12));
+    setQuestion('');
     setAsking(true);
-    setProblem(null);
-    setAnswer(null);
-
     try {
-      const out = raw ? await calls.askRaw(matchId, asked) : await calls.ask(matchId, asked);
-      setAnswer(out);
-      // Reading the answer aloud only makes sense if the fan asked by voice.
-      if (listening) speak(out.answer);
+      const out = options.raw ? await calls.askRaw(matchId, asked) : await calls.ask(matchId, asked);
+      put({ answer: out });
+      if (options.aloud) speak(out.answer);
     } catch (err) {
-      setProblem(err instanceof ApiError ? err.message : 'Ask is resting. The scorecard has the numbers.');
+      put({ problem: err instanceof ApiError ? err.message : 'No answer came back. Check your connection and ask again.' });
     } finally {
       setAsking(false);
-      setListening(false);
     }
   }
 
   function listen(): void {
-    const Maker = recognitionMaker();
     if (!Maker) return;
-
-    const recogniser_ = new Maker();
-    recogniser.current = recogniser_;
-    recogniser_.lang = 'en-IN'; // picks up Hinglish better than en-GB
-    recogniser_.continuous = false;
-    recogniser_.interimResults = false;
-
-    recogniser_.onresult = (event) => {
-      const said = event.results[0][0].transcript;
-      setQuestion(said);
-      void ask(said);
-    };
-    recogniser_.onerror = () => setListening(false);
-    recogniser_.onend = () => setListening(false);
-
+    const hears = new Maker();
+    recogniser.current = hears;
+    hears.lang = 'en-IN'; // picks up Hinglish better than en-GB
+    hears.continuous = false;
+    hears.interimResults = false;
+    hears.onresult = (event) => void ask(event.results[0][0].transcript, { aloud: true });
+    hears.onerror = () => setListening(false);
+    hears.onend = () => setListening(false);
     setListening(true);
-    recogniser_.start();
+    hears.start();
+  }
+
+  async function check(entry: Entry): Promise<void> {
+    if (!entry.answer?.askId) return;
+    try {
+      const out = await calls.reviewAnswer(entry.answer.askId);
+      onReview(out.review, readBalls(entry.answer.seqs));
+    } catch {
+      setEntries((held) => held.map((e) => (e.id === entry.id ? { ...e, problem: 'The check did not start. Try again.' } : e)));
+    }
   }
 
   return (
-    <div className="stack">
-      <section className="card" aria-label="Ask the match">
-        <h2 className="panel-title" style={{ marginTop: 0 }}>
-          Ask the match
-        </h2>
-        <p className="quiet" style={{ marginTop: 0 }}>
-          Answered from the stored balls. English, Hindi or Hinglish.
-        </p>
+    <section className="section ask" aria-labelledby="ask-title">
+      <h2 id="ask-title">Ask about this match</h2>
 
-        <div className="composer">
-          <label htmlFor="question" className="visually-hidden">
-            Your question
-          </label>
-          <input
-            id="question"
-            type="text"
-            value={question}
-            maxLength={300}
-            placeholder="Who is the top scorer?"
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !asking) void ask(question);
-            }}
-          />
-          {canListen && (
-            <button
-              type="button"
-              className="button button-quiet"
-              aria-pressed={listening}
-              aria-label={listening ? 'Listening, tap to stop' : 'Ask by voice'}
-              onClick={() => (listening ? recogniser.current?.stop() : listen())}
-            >
-              {listening ? 'Listening' : 'Mic'}
-            </button>
-          )}
-          <button type="button" className="button" disabled={asking || question.trim().length < 2} onClick={() => void ask(question)}>
-            Ask
-          </button>
-        </div>
-
-        {!answer && !asking && (
-          <div className="suggestions">
-            {suggestions.map((s) => (
-              <button key={s} type="button" className="suggestion" onClick={() => { setQuestion(s); void ask(s); }}>
-                {s}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {asking && <div className="skeleton skeleton-row" style={{ marginTop: 12 }} />}
-        {problem && <p className="problem">{problem}</p>}
-
-        {answer && (
-          <div className={`answer${answer.unchecked ? ' answer-unchecked' : ''}`}>
-            {answer.unchecked && <p style={{ margin: '0 0 8px' }}><span className="badge">Unchecked</span></p>}
-            <p style={{ margin: 0 }}>{answer.answer}</p>
-
-            <p className="quiet" style={{ fontSize: 13, margin: '8px 0 0' }}>
-              As of ball {answer.asOf}
-              {answer.seqs.length > 0 && ` · ${answer.seqs.length} deliveries behind it`}
-            </p>
-
-            {answer.askId && (
-              <button
-                type="button"
-                className="button"
-                style={{ marginTop: 10 }}
-                onClick={() => {
-                  void calls
-                    .reviewAnswer(answer.askId!)
-                    .then((out) => onReview(out.review, readBalls(answer.seqs)))
-                    .catch(() => setProblem('The review could not be started.'));
-                }}
-              >
-                Review this answer
-              </button>
-            )}
-          </div>
-        )}
-
-        <p style={{ marginBottom: 0 }}>
+      <form
+        className="composer"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void ask(question);
+        }}
+      >
+        <label htmlFor="question" className="visually-hidden">
+          Your question
+        </label>
+        <input
+          id="question"
+          name="question"
+          type="text"
+          autoComplete="off"
+          enterKeyHint="search"
+          value={question}
+          maxLength={300}
+          placeholder={listening ? 'Listening…' : 'English, Hindi or Hinglish…'}
+          onChange={(e) => setQuestion(e.target.value)}
+        />
+        {Maker && (
           <button
             type="button"
-            className="link-button"
-            disabled={asking || question.trim().length < 2}
-            onClick={() => void ask(question, true)}
+            className="button button-plain button-icon"
+            aria-pressed={listening}
+            aria-label={listening ? 'Stop listening' : 'Ask by voice'}
+            onClick={() => (listening ? recogniser.current?.stop() : listen())}
           >
-            Let the AI add it up instead
+            <Icon name="mic" />
           </button>
-        </p>
-        <p className="quiet" style={{ fontSize: 13, margin: 0 }}>
-          That hands the model the balls and lets it do the arithmetic. It is sometimes wrong, which is
-          what the Third Umpire is for.
-        </p>
-      </section>
-    </div>
+        )}
+        <button type="submit" className="button" disabled={asking}>
+          Ask
+        </button>
+      </form>
+
+      <div className="suggestions">
+        {suggestions.map((s) => (
+          <button key={s} type="button" disabled={asking} onClick={() => void ask(s)}>
+            {s}
+          </button>
+        ))}
+      </div>
+
+      <ul className="answers" aria-live="polite">
+        {entries.slice(0, limit).map((e) => (
+          <li key={e.id}>
+            <p className="asked">{e.question}</p>
+            {!e.answer && !e.problem && <p className="quiet">Looking it up…</p>}
+            {e.answer && <p className="answered">{e.answer.answer}</p>}
+            {e.problem && <p className="error">{e.problem}</p>}
+            {e.answer?.unchecked && <p className="quiet">This is the AI’s own guess, so it can be wrong.</p>}
+            {e.answer?.askId && !e.answer.refused && (
+              <p className="answer-actions">
+                <button type="button" className="link" onClick={() => void check(e)}>
+                  Double-check this
+                </button>
+                {!e.answer.unchecked && (
+                  <button type="button" className="link" disabled={asking} onClick={() => void ask(e.question, { raw: true })}>
+                    See the AI’s own guess
+                  </button>
+                )}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+      <SeeMore total={entries.length} shown={limit} page={2} onChange={setLimit} />
+    </section>
   );
 }
 

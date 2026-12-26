@@ -320,20 +320,22 @@ export function SelfTest({ matchId }: { matchId: string }) {
     // 11. The last finished over matches its seal, hashed in this browser.
     await step(10, async () => {
       const now = await (await fetch(`/api/matches/${matchId}`)).json() as {
-        match: { gameNo: number };
-        openOver: { gameNo: number; innings: number; over: number };
+        match: { latestSeq: number };
       };
 
-      // The over before the open one is the last that can have finished.
-      let innings = now.openOver.innings;
-      let over = now.openOver.over - 1;
-      if (over < 1) {
-        innings = 1;
-        over = 20;
-      }
+      // Walk back from the newest ball to the over before it. That one has certainly ended;
+      // the newest ball's own over may still be going.
+      const since = Math.max(0, now.match.latestSeq - 60);
+      const { balls } = await (await fetch(`/api/matches/${matchId}/balls?since=${since}`)).json() as { balls: Ball[] };
+      const newest = balls[balls.length - 1];
+      const finished = [...balls]
+        .reverse()
+        .find((b) => b.over !== newest?.over || b.innings !== newest.innings || b.gameNo !== newest.gameNo);
+      if (!finished) throw new Error('No over has finished yet. Try again in half a minute.');
+      const { gameNo, innings, over } = finished;
 
       const res = await fetch(
-        `/api/matches/${matchId}/overs?gameNo=${now.openOver.gameNo}&innings=${innings}&over=${over}`,
+        `/api/matches/${matchId}/overs?gameNo=${gameNo}&innings=${innings}&over=${over}`,
       );
       const reveal = (await res.json()) as {
         seal: string;
@@ -347,7 +349,7 @@ export function SelfTest({ matchId }: { matchId: string }) {
       }
 
       const mine = await sha256Hex(
-        sealText(reveal.salt, matchId, now.openOver.gameNo, innings, over, reveal.codes),
+        sealText(reveal.salt, matchId, gameNo, innings, over, reveal.codes),
       );
       if (mine !== reveal.seal) {
         throw new Error(`This browser hashed ${mine.slice(0, 16)}…, the seal says ${reveal.seal.slice(0, 16)}….`);
@@ -366,14 +368,9 @@ export function SelfTest({ matchId }: { matchId: string }) {
 
   return (
     <div className="stack">
-      <section className="card">
-        <h2 className="panel-title" style={{ marginTop: 0 }}>
-          Review the whole app
-        </h2>
-        <p className="quiet" style={{ marginTop: 0 }}>
-          Every check below runs against this live link, from this browser. It opens 50 sockets, so
-          give it about half a minute.
-        </p>
+      <section>
+        <h1>Self-test</h1>
+        <p className="quiet">Runs against this site from your browser. Takes about half a minute.</p>
         <button type="button" className="button" disabled={running} onClick={() => void run()}>
           {running ? 'Running…' : done ? 'Run it again' : 'Start'}
         </button>
@@ -387,7 +384,7 @@ export function SelfTest({ matchId }: { matchId: string }) {
         )}
       </section>
 
-      <section className="card" aria-label="Checks">
+      <section aria-label="Checks">
         <ul className="checklist">
           {steps.map((s, i) => (
             <li key={i}>

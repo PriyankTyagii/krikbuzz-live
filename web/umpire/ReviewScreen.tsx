@@ -1,7 +1,7 @@
 // The Third Umpire screen. One component draws all five kinds of review.
 //
-// The screen goes dark, the claim appears in quotes, the checks arrive one at a time
-// 450 ms apart, and then the decision fills the width. Built as a native <dialog>, so
+// The claim appears, the checks arrive one at a time 280 ms apart, and then the verdict is
+// given in plain words. Built as a native <dialog>, so
 // focus moves in, Esc closes it, and focus returns to the button that opened it.
 // With reduced motion, everything appears at once.
 import { useEffect, useRef, useState } from 'react';
@@ -9,13 +9,27 @@ import type { Ball } from '#shared/types.ts';
 import type { Review } from '../api.ts';
 import { BallToken, surname } from '../BallToken.tsx';
 
-const STEP_MS = 450;
+const STEP_MS = 280;
 
-const WORDS: Record<Review['decision'], string> = {
-  stands: 'STANDS',
-  overturned: 'OVERTURNED',
-  'umpires-call': "UMPIRE'S CALL",
+/** The verdict in words anyone would use, for what was being checked. */
+const WORDS: Record<Review['kind'], Record<Review['decision'], string>> = {
+  answer: { stands: 'Correct', overturned: 'Not right', 'umpires-call': 'Too close to call' },
+  prediction: { stands: 'Fair and square', overturned: 'Not right', 'umpires-call': 'Too close to call' },
+  reconnect: { stands: 'You got them all', overturned: 'Something is missing', 'umpires-call': 'Not sure yet' },
+  chat: { stands: 'Still blocked', overturned: 'Message posted', 'umpires-call': 'Still blocked for now' },
+  app: { stands: 'All working', overturned: 'Something is wrong', 'umpires-call': 'Not sure yet' },
 };
+
+const TITLES: Record<Review['kind'], string> = {
+  answer: 'Is this answer right?',
+  prediction: 'Was this pick scored fairly?',
+  reconnect: 'Did you miss anything?',
+  chat: 'A second look at your message',
+  app: 'Is everything working?',
+};
+
+/** For a blocked message, "stands" is bad news for the fan reading it. */
+const good = (review: Review): boolean => (review.kind === 'chat' ? review.decision === 'overturned' : review.decision === 'stands');
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -56,7 +70,7 @@ export function ReviewScreen({
     return () => window.clearTimeout(timer);
   }, [review, shown]);
 
-  if (!review) return <dialog ref={dialog} className="screen" aria-label="Third Umpire" />;
+  if (!review) return <dialog ref={dialog} className="screen" aria-label="Double-check" />;
 
   const settled = shown >= review.checks.length;
 
@@ -64,13 +78,36 @@ export function ReviewScreen({
     <dialog
       ref={dialog}
       className="screen"
-      aria-label="Third Umpire decision"
+      aria-labelledby="screen-title"
       onClose={onClose}
+      onClick={(e) => {
+        if (e.target === dialog.current) onClose();
+      }}
       onCancel={onClose}
     >
       <div className="screen-inner">
-        <p className="screen-kicker">Third Umpire</p>
-        <blockquote className="screen-claim">&ldquo;{review.claim}&rdquo;</blockquote>
+        <h2 id="screen-title" className="screen-title">
+          {TITLES[review.kind]}
+        </h2>
+        <blockquote className="screen-claim">{review.claim}</blockquote>
+
+        <div className="screen-decision" aria-live="polite">
+          {settled ? (
+            <>
+              <p className={`verdict ${good(review) ? 'verdict-good' : 'verdict-bad'}`}>
+                {WORDS[review.kind][review.decision]}
+              </p>
+              {review.corrected && (
+                <p className="corrected">
+                  {review.kind !== 'chat' && <span className="quiet-light">The right answer is </span>}
+                  <strong>{review.corrected}</strong>
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="verdict verdict-pending">Checking…</p>
+          )}
+        </div>
 
         <ol className="screen-checks">
           {review.checks.slice(0, shown).map((check, i) => (
@@ -87,27 +124,10 @@ export function ReviewScreen({
           ))}
         </ol>
 
-        <div className="screen-decision" aria-live="polite">
-          {settled ? (
-            <>
-              <p className={`verdict verdict-${review.decision}`}>{WORDS[review.decision]}</p>
-              {review.corrected && (
-                <p className="corrected">
-                  <span className="quiet-light">The right answer is</span>
-                  <br />
-                  <strong>{review.corrected}</strong>
-                </p>
-              )}
-            </>
-          ) : (
-            <p className="verdict verdict-pending">Decision pending</p>
-          )}
-        </div>
-
         {settled && balls && balls.length > 0 && (
           <>
             <button type="button" className="link-button" onClick={() => setShowBalls((v) => !v)}>
-              {showBalls ? 'Hide the balls' : `See the balls (${balls.length})`}
+              {showBalls ? 'Hide the balls' : `See the ${balls.length} balls we counted`}
             </button>
             {showBalls && (
               <ul className="screen-balls">
@@ -115,8 +135,7 @@ export function ReviewScreen({
                   <li key={ball.seq}>
                     <BallToken ball={ball} />
                     <span className="screen-detail">
-                      {ball.label} &middot; {surname(ball.bowler)} to {surname(ball.batter)} &middot;{' '}
-                      {ball.runs} run{ball.runs === 1 ? '' : 's'}
+                      {ball.label} {surname(ball.bowler)} to {surname(ball.batter)}
                     </span>
                   </li>
                 ))}
@@ -125,7 +144,7 @@ export function ReviewScreen({
           </>
         )}
 
-        <button type="button" className="screen-close" onClick={onClose} autoFocus>
+        <button type="button" className="screen-close" onClick={onClose}>
           Close
         </button>
       </div>
