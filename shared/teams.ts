@@ -1,42 +1,24 @@
-// Every team and player here is invented. The model then has no real statistics to leak,
-// and a question about a real player is easy to refuse.
+// India against Pakistan, with invented players. The model then has no real statistics to
+// leak, and a question about a real player is easy to refuse.
 import type { Team } from './types.ts';
 
 export const TEAMS: readonly Team[] = [
   {
-    code: 'KON',
-    name: 'Konkan Kites',
+    code: 'IND',
+    name: 'India',
     players: [
-      'Ishan Rao', 'Aniket Pawar', 'Devdatt Naik', 'Rohit Shetty', 'Yash Gokhale',
-      'Omkar Phadke', 'Sumit Dalvi', 'Kiran Chavan', 'Tanmay Bhonsle', 'Harsh Salvi',
-      'Nilesh Rane',
+      'Ishan Rao', 'Aniket Pawar', 'Devdatt Naik', 'Arjun Nadar', 'Anoop Menon',
+      'Lakhan Bhati', 'Omkar Phadke', 'Nikhil Chacko', 'Harsh Salvi', 'Sohan Godara',
+      'Mahesh Teja',
     ],
   },
   {
-    code: 'DEC',
-    name: 'Deccan Dust Devils',
+    code: 'PAK',
+    name: 'Pakistan',
     players: [
-      'Sai Reddy', 'Pranav Varma', 'Arjun Nadar', 'Vishnu Pillai', 'Karthik Iyer',
-      'Ganesh Sastry', 'Mahesh Kolla', 'Ravi Bandi', 'Dinesh Teja', 'Suresh Marri',
-      'Bhanu Gundu',
-    ],
-  },
-  {
-    code: 'MAL',
-    name: 'Malabar Mariners',
-    players: [
-      'Anoop Menon', 'Jithin Kurup', 'Sreejith Thampi', 'Alan Varghese', 'Rahul Panicker',
-      'Bijoy Elias', 'Nikhil Chacko', 'Tony Zachariah', 'Manu Ninan', 'Febin Mathai',
-      'Sanju Oommen',
-    ],
-  },
-  {
-    code: 'ARA',
-    name: 'Aravalli Anchors',
-    players: [
-      'Digvijay Rathore', 'Bhanwar Shekhawat', 'Lakhan Bhati', 'Mahipal Solanki', 'Ranvir Jhala',
-      'Ayush Purohit', 'Deepak Charan', 'Uday Mewar', 'Sohan Godara', 'Vikram Bishnoi',
-      'Jagat Tanwar',
+      'Hamza Gilani', 'Bilal Siyal', 'Saad Mirza', 'Usman Lodhi', 'Faisal Baloch',
+      'Zain Durrani', 'Kashif Gondal', 'Tariq Janjua', 'Adeel Kiyani', 'Rehan Bukhari',
+      'Waqas Soomro',
     ],
   },
 ];

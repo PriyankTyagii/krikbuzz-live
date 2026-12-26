@@ -4,7 +4,7 @@ import { TEAMS } from '#shared/teams.ts';
 import { readByKeyword } from '../../server/ai/ask.ts';
 import { byWordList, cleanUp } from '../../server/ai/moderate.ts';
 
-const players = [...TEAMS[3]!.players, ...TEAMS[1]!.players];
+const players = [...TEAMS[0]!.players, ...TEAMS[1]!.players];
 const read = (q: string) => readByKeyword(q, players);
 
 describe('Ask without an AI', () => {
@@ -14,7 +14,7 @@ describe('Ask without an AI', () => {
     'What was the score in the 2011 World Cup final?',
     'What is the football score?',
     'Who will win?',
-    'Will ARA win this match?',
+    'Will PAK win this match?',
     'What is the weather?',
   ])('refuses "%s"', (q) => {
     expect(read(q).intents).toEqual(['cannot_answer']);
@@ -38,8 +38,8 @@ describe('Ask without an AI', () => {
   });
 
   test('a player in this match is about that player, not the team score', () => {
-    expect(read('How many runs did Rathore score?')).toMatchObject({ intents: ['batter'], player: 'Digvijay Rathore' });
-    expect(read('How many wickets has Ganesh Sastry taken?')).toMatchObject({ intents: ['bowler'], player: 'Ganesh Sastry' });
+    expect(read('How many runs did Rao score?')).toMatchObject({ intents: ['batter'], player: 'Ishan Rao' });
+    expect(read('How many wickets has Zain Durrani taken?')).toMatchObject({ intents: ['bowler'], player: 'Zain Durrani' });
   });
 
   test('a numbered over is about that over', () => {
