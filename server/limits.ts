@@ -35,6 +35,14 @@ export function take(key: string, max: number, windowMs: number): LimitResult {
   return { ok: true, retryAfterSeconds: 0 };
 }
 
+/** Is this key already at its limit? Looks without counting. */
+export function full(key: string, max: number): LimitResult {
+  const hit = buckets.get(key);
+  const left = hit ? hit.resetAt - Date.now() : 0;
+  if (!hit || left <= 0 || hit.count < max) return { ok: true, retryAfterSeconds: 0 };
+  return { ok: false, retryAfterSeconds: Math.max(1, Math.ceil(left / 1000)) };
+}
+
 /** Forget a key, so a successful login clears the failed-login count. */
 export function clear(key: string): void {
   buckets.delete(key);

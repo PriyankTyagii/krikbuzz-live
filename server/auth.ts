@@ -112,7 +112,7 @@ export async function maybeUser(req: Request, _res: Response, next: NextFunction
 /** Predicting and chatting need a fan. Watching does not. */
 export function requireFan(req: Request, res: Response, next: NextFunction): void {
   if (!req.user) {
-    res.status(401).json({ error: 'not_signed_in', message: 'Sign in or continue as a demo fan.' });
+    res.status(401).json({ error: 'not_signed_in', message: 'Sign in to do that.' });
     return;
   }
   next();

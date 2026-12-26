@@ -16,6 +16,10 @@ const schema = z.object({
   VAPID_PUBLIC_KEY: z.string().default(''),
   VAPID_PRIVATE_KEY: z.string().default(''),
   VAPID_SUBJECT: z.string().default(''),
+  FIREBASE_API_KEY: z.string().default(''),
+  FIREBASE_AUTH_DOMAIN: z.string().default(''),
+  FIREBASE_PROJECT_ID: z.string().default(''),
+  FIREBASE_APP_ID: z.string().default(''),
   BALL_MS: z.coerce.number().int().positive().default(2500),
   INSTANCE: z.string().default(''),
 });
@@ -27,6 +31,16 @@ if (!parsed.success) {
 }
 
 export const config = parsed.data;
+
+// The defaults above are in a public repo. In production anyone could sign a token with them.
+if (config.NODE_ENV === 'production') {
+  if (!process.env.JWT_SECRET) {
+    console.error('JWT_SECRET must be set in production.');
+    process.exit(1);
+  }
+  // No password set means no admin account, never the default one.
+  if (!process.env.ADMIN_PASSWORD) config.ADMIN_PASSWORD = '';
+}
 
 // A name for this process, so /api/status and the hello message can tell instances apart.
 export const instanceName =
