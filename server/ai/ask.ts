@@ -7,6 +7,7 @@
 import { z } from 'zod';
 import { INTENTS, matchPlayer, type Intent, type MatchFacts, type StatAnswer } from '#shared/stats.ts';
 import * as stats from '#shared/stats.ts';
+import { TEAMS } from '#shared/teams.ts';
 import { anyProviderUp, askModel } from './llm.ts';
 
 const Read = z.object({
@@ -60,7 +61,7 @@ Return JSON: {"intents":["..."],"player":null,"team":null,"over":null}`;
 
 /** Questions that must be answerable with no AI at all, matched on keywords. */
 const KEYWORDS: readonly (readonly [RegExp, Intent])[] = [
-  [/\b(top|highest|most runs|best) ?(scorer|batter|batsman)|sabse zyada run/i, 'top_scorer'],
+  [/\b(top|highest|best) ?(scorer|batter|batsman)|\bmost runs|sabse zyada run/i, 'top_scorer'],
   [/\b(most|top|best) ?wicket|wicket ?taker|sabse zyada wicket/i, 'top_wicket_taker'],
   [/\brequired (run )?rate|need per over|kitna chahiye|asking rate/i, 'required_rate'],
   [/\brun rate|runrate|scoring rate/i, 'run_rate'],
@@ -73,16 +74,73 @@ const KEYWORDS: readonly (readonly [RegExp, Intent])[] = [
   [/\bextras?|wides?|no.?balls?/i, 'extras'],
   [/\bwho is batting|at the crease|kaun khel/i, 'who_is_batting'],
   [/\blast result|previous game|pichla match/i, 'last_result'],
-  [/\bscore|kitna hua|what.s the score/i, 'score'],
+  [/\bscore\b|kitna hua|how many (wickets|runs)|kitne (wicket|run)/i, 'score'],
 ];
 
-function readByKeyword(question: string): QuestionRead {
+/**
+ * Every word the keyword reader understands. A question with any other word in it is
+ * refused, because that word may be a real player, a past match or another sport, and
+ * answering it with this match's score would be inventing a statistic.
+ */
+const KNOWN_WORDS = new Set(
+  (
+    'a an and any are at be been by can come could did do does for from game get give go going gone got had has have ' +
+    'he her him his how i in innings is it its last latest long many match me more most much my need needed now of off ' +
+    'on or our out over overs per please previous she show so far still tell than that the their them there these they ' +
+    'this those to today up us was we were what whats when which who whos why will with you current currently live next ' +
+    'one two both each total average all ball balls bat bats batted batsman batsmen batter batters batting best big ' +
+    'biggest boundaries boundary bowl bowled bowler bowlers bowling bye byes chase chased chasing crease cricket ' +
+    'dismissed economy ended extra extras face faced fall fallen fell figures first four fours high higher highest hit ' +
+    'made no noball noballs not partnership rate rates required asking result run runrate runs score scored scorer ' +
+    'scorers scores scoring scorecard second single singles six sixes striker non target take taken taker took top ' +
+    'wicket wickets wide wides win won winning lost left remaining went ' +
+    'abhi aur bata batao chahiye chakka chakke chauka chauke chhakka chhakke gaya gaye gira gire hai hain ho hua hue ' +
+    'ka kab kaun ki kisne kitna kitne kitni ko khel khela liya liye maare mein ne pichla raha rahe rahi run saajhedari ' +
+    'sabse se tak wala zyada'
+  ).split(' '),
+);
+
+for (const team of TEAMS) {
+  for (const word of `${team.code} ${team.name}`.toLowerCase().split(' ')) KNOWN_WORDS.add(word);
+}
+
+const wordsOf = (text: string): string[] =>
+  text.toLowerCase().replace(/['\u2019]/g, '').match(/[\p{L}\p{M}]+|\d+/gu) ?? [];
+
+/** Predictions are not statistics, even when every word is familiar. */
+const FUTURE = /\bwho (will|is going to|can) win\b|\bwill\b.*\bwin\b|\bkaun jeet/i;
+
+/** True when the question is only about things the stored balls could hold. */
+function understood(question: string, players: readonly string[]): boolean {
+  if (FUTURE.test(question)) return false;
+  const names = new Set(players.flatMap((p) => p.toLowerCase().split(' ')));
+  return wordsOf(question).every(
+    (w) => KNOWN_WORDS.has(w) || names.has(w) || (/^\d+$/.test(w) && Number(w) <= 20),
+  );
+}
+
+export function readByKeyword(question: string, players: readonly string[] = []): QuestionRead {
+  const none: QuestionRead = { intents: ['cannot_answer'], player: null, team: null, over: null };
+  if (!understood(question, players)) return none;
+
+  // A named player beats every keyword: "how many runs did Rathore score" is about Rathore.
+  const asked = new Set(wordsOf(question));
+  const named = players.filter((p) => p.toLowerCase().split(' ').some((part) => asked.has(part)));
+  if (named.length > 0) {
+    const full = named.filter((p) => p.toLowerCase().split(' ').every((part) => asked.has(part)));
+    const player = full.length === 1 ? full[0]! : named.length === 1 ? named[0]! : null;
+    const bowling = /\b(wickets?|bowl\w*|economy|figures|concede\w*)\b/i.test(question);
+    return { intents: [bowling ? 'bowler' : 'batter'], player, team: null, over: null };
+  }
+
+  // A numbered over beats the general keywords too.
+  const numbered = question.match(/\bover\s*(\d{1,2})\b/i);
+  if (numbered) return { intents: ['over_runs'], player: null, team: null, over: Number(numbered[1]) };
+
   for (const [pattern, intent] of KEYWORDS) {
     if (pattern.test(question)) return { intents: [intent], player: null, team: null, over: null };
   }
-  const over = question.match(/\bover\s*(\d{1,2})\b/i);
-  if (over) return { intents: ['over_runs'], player: null, team: null, over: Number(over[1]) };
-  return { intents: ['cannot_answer'], player: null, team: null, over: null };
+  return none;
 }
 
 export type AskOutcome = StatAnswer & {
@@ -112,12 +170,13 @@ export async function answerQuestion(question: string, facts: MatchFacts, player
   }
 
   if (!read) {
-    read = readByKeyword(question);
+    read = readByKeyword(question, players);
     byKeyword = true;
-    if (read.intents[0] === 'cannot_answer' && !anyProviderUp()) {
+    // Only say "resting" when an AI might have helped. Anything out of scope gets the plain refusal.
+    if (read.intents[0] === 'cannot_answer' && !anyProviderUp() && understood(question, players)) {
       return {
         ...stats.cannotAnswer(),
-        answer: 'Ask is resting. The scorecard has the numbers.',
+        answer: 'I can’t answer that right now. The scorecard has all the numbers.',
         intent: 'cannot_answer',
         read,
         byKeyword,

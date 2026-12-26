@@ -96,9 +96,9 @@ async function reviewAnswer(askId: string): Promise<Review | null> {
   );
 
   checks.push({
-    label: 'The balls behind this answer are still stored',
+    label: 'We went back to every ball',
     ok: (counted?.balls ?? 0) > 0,
-    detail: `${counted?.balls ?? 0} deliveries up to ball ${ask.as_of_seq}, ${counted?.runs ?? 0} runs for ${counted?.wickets ?? 0}.`,
+    detail: `${counted?.balls ?? 0} balls had been bowled when you asked, with the score at ${counted?.runs ?? 0} for ${counted?.wickets ?? 0}.`,
   });
 
   // Check two: the number itself, worked out again by Postgres.
@@ -132,7 +132,7 @@ async function recountInSql(
          FROM balls WHERE match_id = $1 AND game_no = $2 AND innings = $3 AND seq <= $4`,
         [...scope],
       );
-      return compare('The total, added up again in SQL', claimed, row?.runs ?? 0, row?.seqs ?? [], 'runs');
+      return compare('We added up the runs again', claimed, row?.runs ?? 0, row?.seqs ?? [], 'runs');
     }
 
     case 'top_scorer': {
@@ -146,7 +146,7 @@ async function recountInSql(
       const names = rows.filter((r) => r.runs === best).map((r) => r.batter);
       const seqs = await seqsForBatters(scope, names);
       return compare(
-        'The top score, added up again in SQL',
+        'We added up every batter’s runs again',
         claimed,
         best,
         seqs,
@@ -164,7 +164,7 @@ async function recountInSql(
         [...scope],
       );
       const best = rows[0]?.wickets ?? 0;
-      return compare('The wickets, counted again in SQL', claimed, best, [], 'wickets');
+      return compare('We counted the wickets again', claimed, best, [], 'wickets');
     }
 
     case 'boundaries': {
@@ -175,7 +175,7 @@ async function recountInSql(
            AND runs_bat IN (4, 6)`,
         [...scope],
       );
-      return compare('The boundaries, counted again in SQL', claimed, row?.total ?? 0, row?.seqs ?? [], 'boundaries');
+      return compare('We counted the fours and sixes again', claimed, row?.total ?? 0, row?.seqs ?? [], 'fours and sixes');
     }
 
     case 'extras': {
@@ -184,7 +184,7 @@ async function recountInSql(
          FROM balls WHERE match_id = $1 AND game_no = $2 AND innings = $3 AND seq <= $4`,
         [...scope],
       );
-      return compare('The extras, added up again in SQL', claimed, row?.total ?? 0, [], 'extras');
+      return compare('We added up the extras again', claimed, row?.total ?? 0, [], 'extras');
     }
 
     case 'over_runs': {
@@ -196,7 +196,7 @@ async function recountInSql(
          WHERE match_id = $1 AND game_no = $2 AND innings = $3 AND seq <= $4 AND over = $5`,
         [...scope, over],
       );
-      return compare(`Over ${over}, added up again in SQL`, claimed, row?.runs ?? 0, row?.seqs ?? [], 'runs');
+      return compare(`We added up over ${over} again`, claimed, row?.runs ?? 0, row?.seqs ?? [], 'runs');
     }
 
     case 'best_over': {
@@ -206,7 +206,7 @@ async function recountInSql(
          GROUP BY over ORDER BY runs DESC, over ASC LIMIT 1`,
         [...scope],
       );
-      return compare('The best over, found again in SQL', claimed, row?.runs ?? 0, [], `runs, in over ${row?.over ?? 0}`);
+      return compare('We compared every over again', claimed, row?.runs ?? 0, [], `runs, in over ${row?.over ?? 0}`);
     }
 
     case 'batter': {
@@ -218,7 +218,7 @@ async function recountInSql(
          WHERE match_id = $1 AND game_no = $2 AND innings = $3 AND seq <= $4 AND batter ILIKE $5`,
         [...scope, `%${lastWord(name)}%`],
       );
-      return compare('Their runs, added up again in SQL', claimed, row?.runs ?? 0, row?.seqs ?? [], 'runs');
+      return compare('We added up their runs again', claimed, row?.runs ?? 0, row?.seqs ?? [], 'runs');
     }
 
     default:
@@ -228,9 +228,9 @@ async function recountInSql(
   // An intent with nothing numeric to re-add. The balls check above still applies.
   return {
     check: {
-      label: 'Nothing numeric to add up again',
+      label: 'There was no number to recount',
       ok: true,
-      detail: 'This answer names players or states, which the balls check above already covers.',
+      detail: 'This answer comes straight from the balls bowled.',
     },
   };
 }
@@ -244,7 +244,7 @@ function compare(
 ): { check: Check; corrected?: string } {
   if (claimed === null) {
     return {
-      check: { label, ok: true, detail: `SQL makes it ${found} ${unit}. The answer named no number to check.`, seqs },
+      check: { label, ok: true, detail: `We counted ${found} ${unit}.`, seqs },
     };
   }
 
@@ -254,8 +254,8 @@ function compare(
       label,
       ok,
       detail: ok
-        ? `SQL agrees: ${found} ${unit}.`
-        : `The answer said ${claimed}. SQL makes it ${found} ${unit}.`,
+        ? `Same result: ${found} ${unit}.`
+        : `The answer said ${claimed}, but we counted ${found} ${unit}.`,
       seqs,
     },
     ...(ok ? {} : { corrected: `${found} ${unit}` }),
@@ -312,7 +312,7 @@ async function reviewChat(messageId: number, userId: string): Promise<Review | n
       kind: 'chat',
       claim: message.text,
       checks: [
-        { label: 'Already reviewed', ok: true, detail: `This message was already reviewed: ${message.review}.` },
+        { label: 'Already reviewed', ok: true, detail: 'Each message gets one second look, and this one has had it.' },
       ],
       decision: message.review === 'overturned' ? 'overturned' : 'stands',
     };
@@ -338,19 +338,19 @@ async function reviewChat(messageId: number, userId: string): Promise<Review | n
 
   const checks: Check[] = [
     {
-      label: 'The first call',
+      label: 'Why it was blocked',
       ok: false,
-      detail: `Blocked by ${message.checked_by ?? 'the word list'}: ${message.reason ?? 'abusive language'}.`,
+      detail: `It looked like ${message.reason ?? 'abusive language'}.`,
     },
     {
-      label: 'A second look, with cricket in mind',
+      label: 'We took a second look',
       ok: second.decision === 'overturned',
       detail: second.detail,
     },
   ];
 
   if (second.decision === 'overturned') {
-    await query("UPDATE chat_messages SET status = 'posted', review = 'overturned' WHERE id = $1", [messageId]);
+    await query("UPDATE chat_messages SET status = 'posted', review = 'overturned', posted_at = clock_timestamp() WHERE id = $1", [messageId]);
   } else if (second.decision === 'stands') {
     // Only a failed review is counted against the fan.
     await query("UPDATE chat_messages SET review = 'stands' WHERE id = $1", [messageId]);
@@ -361,6 +361,6 @@ async function reviewChat(messageId: number, userId: string): Promise<Review | n
     claim: message.text,
     checks,
     decision: second.decision,
-    ...(second.decision === 'overturned' ? { corrected: 'Posted to the room.' } : {}),
+    ...(second.decision === 'overturned' ? { corrected: 'Everyone in the chat can see it now.' } : {}),
   };
 }

@@ -4,6 +4,7 @@
 // out plainly, which is why this still appears within ten seconds either way.
 import { z } from 'zod';
 import { buildScorecard, tally } from '#shared/rules.ts';
+import { count } from '#shared/stats.ts';
 import type { ScriptedBall } from '#shared/types.ts';
 import { query } from '../db.ts';
 import { checkLine } from './guard.ts';
@@ -26,7 +27,7 @@ export function pickHighlights(
       .filter((s): s is number => s !== undefined);
     out.push({
       kind: 'top_scorer',
-      text: `${topBat.name} made ${topBat.runs} from ${topBat.balls} balls with ${topBat.fours} fours and ${topBat.sixes} sixes.`,
+      text: `${topBat.name} made ${topBat.runs} from ${topBat.balls} balls with ${count(topBat.fours, 'four')} and ${count(topBat.sixes, 'six')}.`,
       seqs: theirs,
     });
   }

@@ -56,6 +56,10 @@ function refuse(answer: string): StatAnswer {
   return { answer, value: null, used: [], refused: true };
 }
 
+/** "1 six", "2 sixes". */
+export const count = (n: number, what: 'four' | 'six'): string =>
+  `${n} ${n === 1 ? what : what === 'six' ? 'sixes' : 'fours'}`;
+
 const everyBall = (facts: MatchFacts): number[] => facts.balls.map((_b, i) => i);
 
 export function score(facts: MatchFacts): StatAnswer {
@@ -140,7 +144,7 @@ export function batter(facts: MatchFacts, name: string): StatAnswer {
   const used = facts.balls.map((b, i) => (b.batter === name ? i : -1)).filter((i) => i >= 0);
   const out = row.out ? `, out ${row.out}` : ', not out';
   return said(
-    `${name} has ${row.runs} from ${row.balls} balls with ${row.fours} fours and ${row.sixes} sixes${out}.`,
+    `${name} has ${row.runs} from ${row.balls} balls with ${count(row.fours, 'four')} and ${count(row.sixes, 'six')}${out}.`,
     row.runs,
     used,
   );
@@ -238,7 +242,7 @@ export function boundaries(facts: MatchFacts): StatAnswer {
       used.push(i);
     }
   });
-  return said(`${facts.battingCode} have hit ${fours} fours and ${sixes} sixes.`, fours + sixes, used);
+  return said(`${facts.battingCode} have hit ${count(fours, 'four')} and ${count(sixes, 'six')}.`, fours + sixes, used);
 }
 
 export function extras(facts: MatchFacts): StatAnswer {
