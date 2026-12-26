@@ -25,8 +25,10 @@
     "bank": "node --env-file-if-exists=.env scripts/write-bank.ts"
   },
   "dependencies": {
-    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/mona-sans": "^6.0.0",
+    "compression": "^1.8.2",
     "express": "^5.3.0",
+    "firebase": "^13.5.1",
     "helmet": "^9.0.0",
     "jose": "^6.3.1",
     "obscenity": "^0.4.6",
@@ -34,16 +36,19 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "redis": "^6.4.0",
+    "three": "^0.188.0",
     "web-push": "^4.0.0",
     "ws": "^8.23.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/compression": "^1.8.1",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
     "@types/web-push": "^3.6.4",
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.4.0",
