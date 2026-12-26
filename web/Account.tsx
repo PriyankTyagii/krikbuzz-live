@@ -1,179 +1,121 @@
-// Sign up, log in, the one-tap demo fan, wicket alerts and "read every ball".
-import { useEffect, useState } from 'react';
-import { ApiError, calls, keepToken, type User } from './api.ts';
+// The account sheet: who you are, wicket alerts, and two ways to test the app.
+import { useEffect, useRef, useState } from 'react';
+import { calls, keepToken, type User } from './api.ts';
+import { Icon } from './Icon.tsx';
+import { loginLink } from './login/next.ts';
 
 export type Settings = { readEveryBall: boolean };
 
-export function Account({
+export function AccountSheet({
+  open,
+  onClose,
   matchId,
   user,
-  onUser,
   settings,
   onSettings,
+  onGoOffline,
 }: {
+  open: boolean;
+  onClose(): void;
   matchId: string;
   user: User | null;
-  onUser(user: User | null): void;
   settings: Settings;
   onSettings(next: Settings): void;
+  onGoOffline(): void;
 }) {
-  const [mode, setMode] = useState<'login' | 'signup'>('signup');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
 
-  async function submit(): Promise<void> {
-    setBusy(true);
-    setProblem(null);
-    try {
-      const out =
-        mode === 'signup'
-          ? await calls.signup(email.trim(), password, name.trim() || 'Fan')
-          : await calls.login(email.trim(), password);
-      keepToken(out.token);
-      onUser(out.user);
-      setPassword('');
-    } catch (err) {
-      setProblem(err instanceof ApiError ? err.message : 'That did not work. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function demoFan(): Promise<void> {
-    setBusy(true);
-    setProblem(null);
-    try {
-      const out = await calls.guest();
-      keepToken(out.token);
-      onUser(out.user);
-    } catch (err) {
-      setProblem(err instanceof ApiError ? err.message : 'Could not make a demo account.');
-    } finally {
-      setBusy(false);
-    }
-  }
+  // A native dialog: focus moves in, Esc closes it, and focus goes back to the button.
+  useEffect(() => {
+    const node = dialog.current;
+    if (open && !node?.open) node?.showModal();
+    if (!open && node?.open) node.close();
+  }, [open]);
 
   return (
-    <div className="stack">
-      <section className="card" aria-label="Account">
-        <h2 className="panel-title" style={{ marginTop: 0 }}>
-          Account
-        </h2>
+    <dialog
+      ref={dialog}
+      className="sheet"
+      aria-labelledby="account-title"
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === dialog.current) onClose();
+      }}
+    >
+      {open && (
+        <div className="sheet-body">
+          <div className="section-head">
+            <h2 id="account-title">{user && user.kind !== 'guest' ? user.name : user ? 'Playing as a guest' : 'Your account'}</h2>
+            <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
+              <Icon name="close" />
+            </button>
+          </div>
 
-        {user ? (
-          <>
-            <p style={{ marginTop: 0 }}>
-              Signed in as <strong>{user.name}</strong>
-              {user.kind === 'guest' && <span className="quiet"> (demo fan)</span>}
-              {user.role === 'admin' && <span className="quiet"> (admin)</span>}
-            </p>
+          {user && user.kind !== 'guest' ? (
             <button
               type="button"
-              className="button button-quiet"
+              className="button button-plain"
               onClick={() => {
                 keepToken(null);
-                onUser(null);
+                window.location.assign('/');
               }}
             >
               Sign out
             </button>
-          </>
-        ) : (
-          <>
-            {/* One tap, no form. A visitor can make a pick within two taps. */}
-            <button type="button" className="button" disabled={busy} onClick={() => void demoFan()}>
-              Continue as a demo fan
-            </button>
-            <p className="quiet" style={{ fontSize: 14 }}>
-              No form, no email. You can pick and chat straight away.
-            </p>
+          ) : (
+            <>
+              <p className="quiet">
+                {user
+                  ? `Others see you as ${user.name}. Create an account and your points come with you.`
+                  : 'You can pick and chat without one. With an account, your points follow you to any phone.'}
+              </p>
+              <a className="button" href={loginLink(user ? 'signup' : 'login')}>
+                {user ? 'Save my points' : 'Sign in or create account'}
+              </a>
+            </>
+          )}
 
-            <div className="filters" role="group" aria-label="Sign up or log in">
-              <button type="button" className="filter" aria-pressed={mode === 'signup'} onClick={() => setMode('signup')}>
-                Sign up
-              </button>
-              <button type="button" className="filter" aria-pressed={mode === 'login'} onClick={() => setMode('login')}>
-                Log in
-              </button>
-            </div>
+          <WicketAlerts matchId={matchId} />
 
-            <div className="stack">
-              {mode === 'signup' && (
-                <div>
-                  <label htmlFor="name">Name</label>
-                  <input id="name" type="text" value={name} autoComplete="name" onChange={(e) => setName(e.target.value)} />
-                </div>
-              )}
-              <div>
-                <label htmlFor="email">Email</label>
-                <input
-                  id="email"
-                  type="email"
-                  value={email}
-                  autoComplete="email"
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </div>
-              <div>
-                <label htmlFor="password">Password</label>
-                <input
-                  id="password"
-                  type="password"
-                  value={password}
-                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                  onChange={(e) => setPassword(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !busy) void submit();
-                  }}
-                />
-                {mode === 'signup' && (
-                  <p className="quiet" style={{ fontSize: 13, margin: '4px 0 0' }}>
-                    Eight characters or more.
-                  </p>
-                )}
-              </div>
-              <button type="button" className="button" disabled={busy} onClick={() => void submit()}>
-                {mode === 'signup' ? 'Sign up' : 'Log in'}
-              </button>
-            </div>
-          </>
-        )}
-
-        {problem && <p className="problem">{problem}</p>}
-      </section>
-
-      <WicketAlerts matchId={matchId} />
-
-      <section className="card" aria-label="Reading">
-        <h2 className="panel-title" style={{ marginTop: 0 }}>
-          Reading
-        </h2>
-        <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-          <input
-            type="checkbox"
-            checked={settings.readEveryBall}
-            onChange={(e) => onSettings({ ...settings, readEveryBall: e.target.checked })}
-            style={{ width: 'auto', marginTop: 4 }}
-          />
-          <span>
-            <strong>Read every ball</strong>
-            <br />
-            <span className="quiet" style={{ fontSize: 14 }}>
-              A screen reader announces every delivery, not only wickets, boundaries and the end of an over.
+          <label className="toggle">
+            <span>
+              Announce every ball
+              <small>For screen readers. Wickets and boundaries are always announced.</small>
             </span>
-          </span>
-        </label>
-      </section>
-    </div>
+            <input
+              type="checkbox"
+              checked={settings.readEveryBall}
+              onChange={(e) => onSettings({ ...settings, readEveryBall: e.target.checked })}
+            />
+          </label>
+
+          <h3>Try it out</h3>
+          <ul className="lines">
+            <li>
+              <span className="leader-name">
+                Lose your signal<small>Come back when you like and see every ball you missed.</small>
+              </span>
+              <button type="button" className="button button-plain" onClick={onGoOffline}>
+                Go offline
+              </button>
+            </li>
+            <li>
+              <span className="leader-name">
+                Is everything working?<small>A technical check of the whole site, for the curious.</small>
+              </span>
+              <a className="button button-plain" href="/review">
+                Open
+              </a>
+            </li>
+          </ul>
+        </div>
+      )}
+    </dialog>
   );
 }
 
 function WicketAlerts({ matchId }: { matchId: string }) {
   const [state, setState] = useState<'checking' | 'off' | 'unavailable' | 'on' | 'needs-install'>('checking');
-  const [mode, setMode] = useState<'next' | 'every'>('next');
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
@@ -204,7 +146,7 @@ function WicketAlerts({ matchId }: { matchId: string }) {
     try {
       const permission = await Notification.requestPermission();
       if (permission !== 'granted') {
-        setProblem('Your browser refused notifications.');
+        setProblem('Notifications are blocked. Allow them in your browser settings, then try again.');
         return;
       }
 
@@ -219,10 +161,10 @@ function WicketAlerts({ matchId }: { matchId: string }) {
         applicationServerKey: urlBase64ToUint8Array(key.key),
       });
 
-      await calls.subscribe(matchId, mode, subscription.toJSON());
+      await calls.subscribe(matchId, 'every', subscription.toJSON());
       setState('on');
     } catch {
-      setProblem('Could not turn alerts on.');
+      setProblem('Alerts did not turn on. Try again.');
     }
   }
 
@@ -236,56 +178,30 @@ function WicketAlerts({ matchId }: { matchId: string }) {
     setState('off');
   }
 
+  // Nothing to offer here, so say nothing.
+  if (state === 'checking' || state === 'unavailable') return null;
+
+  if (state === 'needs-install') {
+    return (
+      <p className="quiet">For wicket alerts on iPhone, tap Share, then Add to Home Screen, and open Krikbuzz from there.</p>
+    );
+  }
+
   return (
-    <section className="card" aria-label="Wicket alerts">
-      <h2 className="panel-title" style={{ marginTop: 0 }}>
-        Wicket alerts
-      </h2>
-
-      {state === 'checking' && <div className="skeleton skeleton-row" />}
-
-      {state === 'needs-install' && (
-        <p className="quiet" style={{ marginTop: 0 }}>
-          On iPhone, add Krikbuzz to your Home Screen first (Share, then Add to Home Screen), then come back here.
+    <div>
+      <label className="toggle">
+        <span>
+          Wicket alerts
+          <small>At most one every two minutes.</small>
+        </span>
+        <input type="checkbox" checked={state === 'on'} onChange={() => void (state === 'on' ? turnOff() : turnOn())} />
+      </label>
+      {problem && (
+        <p className="error" role="alert">
+          {problem}
         </p>
       )}
-
-      {state === 'unavailable' && (
-        <p className="quiet" style={{ marginTop: 0 }}>
-          This browser cannot do wicket alerts.
-        </p>
-      )}
-
-      {state === 'off' && (
-        <>
-          <div className="filters" role="group" aria-label="How often">
-            <button type="button" className="filter" aria-pressed={mode === 'next'} onClick={() => setMode('next')}>
-              Next wicket
-            </button>
-            <button type="button" className="filter" aria-pressed={mode === 'every'} onClick={() => setMode('every')}>
-              Every wicket
-            </button>
-          </div>
-          <button type="button" className="button" onClick={() => void turnOn()}>
-            Turn on alerts
-          </button>
-          <p className="quiet" style={{ fontSize: 13, marginBottom: 0 }}>
-            At most one every two minutes.
-          </p>
-        </>
-      )}
-
-      {state === 'on' && (
-        <>
-          <p style={{ marginTop: 0 }}>Alerts are on.</p>
-          <button type="button" className="button button-quiet" onClick={() => void turnOff()}>
-            Turn them off
-          </button>
-        </>
-      )}
-
-      {problem && <p className="problem">{problem}</p>}
-    </section>
+    </div>
   );
 }
 
