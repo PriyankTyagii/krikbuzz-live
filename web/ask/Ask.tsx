@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { Ball } from '#shared/types.ts';
 import { ApiError, calls, type AskAnswer, type Review } from '../api.ts';
 import { Icon } from '../Icon.tsx';
-import { SeeMore } from '../SeeMore.tsx';
 
 /** The browser's own speech recognition, which only some browsers have. */
 type Recognition = {
@@ -25,7 +24,7 @@ function recognitionMaker(): (new () => Recognition) | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-type Entry = { id: number; question: string; answer: AskAnswer | null; problem: string | null };
+type Entry = { id: number; question: string; raw: boolean; answer: AskAnswer | null; problem: string | null };
 
 const FALLBACK = ['Who is the top scorer?', 'What is the run rate?', 'Which was the best over?', 'How many extras?'];
 
@@ -40,7 +39,7 @@ export function Ask({
 }) {
   const [question, setQuestion] = useState('');
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [limit, setLimit] = useState(2);
+  const [showEarlier, setShowEarlier] = useState(false);
   const [asking, setAsking] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>(FALLBACK);
   const [listening, setListening] = useState(false);
@@ -65,7 +64,12 @@ export function Ask({
     const put = (change: Partial<Entry>): void =>
       setEntries((held) => held.map((e) => (e.id === id ? { ...e, ...change } : e)));
 
-    setEntries((held) => [{ id, question: asked, answer: null, problem: null }, ...held].slice(0, 12));
+    // Asking again replaces the old answer, so the list never repeats itself.
+    const raw = options.raw ?? false;
+    setEntries((held) =>
+      [{ id, question: asked, raw, answer: null, problem: null }, ...held.filter((e) => e.question !== asked || e.raw !== raw)].slice(0, 12),
+    );
+    setShowEarlier(false);
     setQuestion('');
     setAsking(true);
     try {
@@ -102,6 +106,28 @@ export function Ask({
       setEntries((held) => held.map((e) => (e.id === entry.id ? { ...e, problem: 'The check did not start. Try again.' } : e)));
     }
   }
+
+  const answerTo = (e: Entry) => (
+    <div key={e.id} className="answer">
+      <p className="asked">{e.raw ? `AI’s own guess: ${e.question}` : e.question}</p>
+      {!e.answer && !e.problem && <p className="answered">Looking it up…</p>}
+      {e.answer && <p className="answered">{e.answer.answer}</p>}
+      {e.problem && <p className="error">{e.problem}</p>}
+      {e.answer?.unchecked && <p className="quiet">The AI answered this alone, so it can be wrong.</p>}
+      {e.answer?.askId && !e.answer.refused && (
+        <p className="answer-actions">
+          <button type="button" onClick={() => void check(e)}>
+            Double-check
+          </button>
+          {!e.raw && (
+            <button type="button" disabled={asking} onClick={() => void ask(e.question, { raw: true })}>
+              Compare with AI
+            </button>
+          )}
+        </p>
+      )}
+    </div>
+  );
 
   return (
     <section className="section ask" aria-labelledby="ask-title">
@@ -144,7 +170,9 @@ export function Ask({
         </button>
       </form>
 
-      <div className="suggestions">
+      <div aria-live="polite">{entries[0] && answerTo(entries[0])}</div>
+
+      <div className="suggestions" role="group" aria-label="Try asking">
         {suggestions.map((s) => (
           <button key={s} type="button" disabled={asking} onClick={() => void ask(s)}>
             {s}
@@ -152,30 +180,14 @@ export function Ask({
         ))}
       </div>
 
-      <ul className="answers" aria-live="polite">
-        {entries.slice(0, limit).map((e) => (
-          <li key={e.id}>
-            <p className="asked">{e.question}</p>
-            {!e.answer && !e.problem && <p className="quiet">Looking it up…</p>}
-            {e.answer && <p className="answered">{e.answer.answer}</p>}
-            {e.problem && <p className="error">{e.problem}</p>}
-            {e.answer?.unchecked && <p className="quiet">This is the AI’s own guess, so it can be wrong.</p>}
-            {e.answer?.askId && !e.answer.refused && (
-              <p className="answer-actions">
-                <button type="button" className="link" onClick={() => void check(e)}>
-                  Double-check this
-                </button>
-                {!e.answer.unchecked && (
-                  <button type="button" className="link" disabled={asking} onClick={() => void ask(e.question, { raw: true })}>
-                    See the AI’s own guess
-                  </button>
-                )}
-              </p>
-            )}
-          </li>
-        ))}
-      </ul>
-      <SeeMore total={entries.length} shown={limit} page={2} onChange={setLimit} />
+      {entries.length > 1 && (
+        <>
+          <button type="button" className="link" aria-expanded={showEarlier} onClick={() => setShowEarlier(!showEarlier)}>
+            {showEarlier ? 'Hide earlier answers' : `Earlier answers (${entries.length - 1})`}
+          </button>
+          {showEarlier && entries.slice(1).map((e) => answerTo(e))}
+        </>
+      )}
     </section>
   );
 }
