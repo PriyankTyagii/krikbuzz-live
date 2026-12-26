@@ -48,6 +48,14 @@ const HINGLISH_WORDS = [
   'bhenchod', 'bakchod', 'gandu', 'gaandu', 'harami', 'kutte', 'kutta', 'kamina',
   'kamine', 'randi', 'saala', 'saale', 'lavde', 'lauda', 'chod', 'chodu', 'jhant',
   'tatti', 'bsdk', 'mc', 'bc', 'mkc',
+  'चूतिया', 'चूतिये', 'मादरचोद', 'बहनचोद', 'भेनचोद', 'भोसड़ीके', 'गांडू', 'हरामी', 'रंडी', 'कमीना', 'कुत्ते',
+];
+
+/** Abuse made of ordinary words, always aimed at a person, so cricket talk stays clear of it. */
+const AIMED_AT_SOMEONE = [
+  /\b(kill|hang) (yourself|urself)\b|\bkys\b|\bgo (and )?die\b/,
+  /\b(i|we)( will|ll| am going to| gonna)? (kill|rape|stab|shoot) (you|u|your|ur)\b/,
+  /\b(you|u|ur|youre|tu|tum)( are| r| is| all)?( such)?( an?| the)?( \w+)? (idiots?|morons?|scum|retards?|pathetic|worthless)\b/,
 ];
 
 // `obscenity` ships an English dataset with sensible transformers, which handles
@@ -67,9 +75,10 @@ export function cleanUp(text: string): string {
     .normalize('NFKD')
     // NFKD splits accents off their letters; this drops the leftover marks, so
     // a padded or accented spelling lands on the same verdict as the plain one.
-    .replace(/\p{M}/gu, '')
+    // Only Latin accents: Hindi vowel signs are marks too, and dropping them merges words.
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/(.)\1{2,}/g, '$1$1')
-    .replace(/[^\p{L}\p{N}\s]/gu, '')
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -102,7 +111,11 @@ export function byWordList(text: string): Verdict {
   // The Hinglish list is matched on whole words, so "mcg" does not trip on "mc".
   const words = new Set(cleaned.split(' '));
   for (const bad of HINGLISH_WORDS) {
-    if (words.has(bad)) return { blocked: true, reason: 'abusive language', checkedBy: 'words' };
+    if (words.has(cleanUp(bad))) return { blocked: true, reason: 'abusive language', checkedBy: 'words' };
+  }
+
+  if (AIMED_AT_SOMEONE.some((pattern) => pattern.test(cleaned))) {
+    return { blocked: true, reason: 'abuse aimed at a person', checkedBy: 'words' };
   }
 
   return { blocked: false, reason: 'ok', checkedBy: 'words' };
@@ -163,7 +176,7 @@ export async function reviewBlocked(text: string, firstCheckedBy: string): Promi
   if (!second) {
     return {
       decision: 'umpires-call',
-      detail: 'No second opinion was available, so the original call stands and your review is kept.',
+      detail: 'We could not get a second opinion just now, so it stays blocked. You can ask again.',
     };
   }
 
@@ -173,6 +186,6 @@ export async function reviewBlocked(text: string, firstCheckedBy: string): Promi
 
   return {
     decision: 'overturned',
-    detail: `On a second look this reads as cricket talk, not abuse. The first check was by ${firstCheckedBy}.`,
+    detail: 'On a second look this is just cricket talk.',
   };
 }

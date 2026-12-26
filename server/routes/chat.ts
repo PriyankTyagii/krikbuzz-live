@@ -71,7 +71,9 @@ export function chatRoutes(deps: ChatDeps): Router {
     const verdict = await moderate(body.data.text);
 
     await query(
-      'UPDATE chat_messages SET status = $2, reason = $3, checked_by = $4 WHERE id = $1',
+      `UPDATE chat_messages SET status = $2, reason = $3, checked_by = $4,
+         posted_at = CASE WHEN $2 = 'posted' THEN clock_timestamp() END
+       WHERE id = $1`,
       [stored.id, verdict.blocked ? 'blocked' : 'posted', verdict.blocked ? verdict.reason : null, verdict.checkedBy],
     );
 
@@ -79,7 +81,7 @@ export function chatRoutes(deps: ChatDeps): Router {
       // Nobody else sees it. The fan can ask for one review per innings.
       res.status(422).json({
         error: 'blocked',
-        message: `Held back: ${verdict.reason}. You can send it to the Third Umpire.`,
+        message: `Blocked: ${verdict.reason}. You can ask for a second look.`,
         messageId: stored.id,
         reviewsLeft: await reviewsLeft(matchId, req.user!.id, gameNo, innings),
       });
@@ -92,6 +94,7 @@ export function chatRoutes(deps: ChatDeps): Router {
       message: {
         id: stored.id,
         matchId,
+        userId: req.user!.id,
         name: req.user!.name,
         text: body.data.text,
         status: 'posted',
@@ -109,8 +112,8 @@ export function chatRoutes(deps: ChatDeps): Router {
     }
 
     const before = Number(req.query.before);
-    const rows = await query<{ id: number; name: string; text: string; created_at: Date }>(
-      `SELECT c.id, u.name, c.text, c.created_at
+    const rows = await query<{ id: number; user_id: string; name: string; text: string; created_at: Date }>(
+      `SELECT c.id, c.user_id, u.name, c.text, c.created_at
        FROM chat_messages c JOIN users u ON u.id = c.user_id
        WHERE c.match_id = $1 AND c.status = 'posted'
          AND ($2::bigint IS NULL OR c.id < $2)
@@ -123,6 +126,7 @@ export function chatRoutes(deps: ChatDeps): Router {
       messages: rows
         .map((r) => ({
           id: r.id,
+          userId: r.user_id,
           name: r.name,
           text: r.text,
           status: 'posted' as const,
@@ -150,19 +154,25 @@ export async function reviewsLeft(
   return Math.max(0, 1 - (row?.used ?? 0));
 }
 
-/** Messages posted since an id, for the 300 ms chat push. */
-export async function chatSince(matchId: string, sinceId: number): Promise<
-  { id: number; name: string; text: string; createdAt: string }[]
+/**
+ * Messages that became visible in the last few seconds, for the 300 ms chat push.
+ * Not "since an id": moderation can finish out of order, so a slow message would have a
+ * lower id than one already sent and would never reach the other phones.
+ */
+export async function chatJustPosted(matchId: string): Promise<
+  { id: number; userId: string; name: string; text: string; createdAt: string }[]
 > {
-  const rows = await query<{ id: number; name: string; text: string; created_at: Date }>(
-    `SELECT c.id, u.name, c.text, c.created_at
+  const rows = await query<{ id: number; user_id: string; name: string; text: string; created_at: Date }>(
+    `SELECT c.id, c.user_id, u.name, c.text, c.created_at
      FROM chat_messages c JOIN users u ON u.id = c.user_id
-     WHERE c.match_id = $1 AND c.status = 'posted' AND c.id > $2
-     ORDER BY c.id ASC LIMIT 100`,
-    [matchId, sinceId],
+     WHERE c.match_id = $1 AND c.status = 'posted'
+       AND c.posted_at > clock_timestamp() - interval '10 seconds'
+     ORDER BY c.posted_at ASC`,
+    [matchId],
   );
   return rows.map((r) => ({
     id: r.id,
+    userId: r.user_id,
     name: r.name,
     text: r.text,
     createdAt: r.created_at.toISOString(),
