@@ -46,7 +46,11 @@ Both APIs can call the AI, but no ball ever waits for it.
 5. Every 400 ms each instance also asks Postgres for `last_seq`. If it is behind, it reads the
    missing balls and sends them in order.
 
-Redis makes it fast. Postgres makes it correct.
+Redis makes it fast. Postgres makes it correct. While Redis is down a publish is skipped, never
+waited for, so the ball clock keeps its pace.
+
+A reconnect can land on an instance that is a moment behind the one the fan left. That instance
+catches up from Postgres before it reads the fan's `since`, so the fan never gets a ball twice.
 
 ## Three decisions to defend
 
@@ -133,6 +137,33 @@ Moderation happens **outside** that transaction. The row goes in as `checking`, 
 released, and the verdict is decided afterwards — otherwise a 2.5 second AI call would hold
 the lock open for every message that fan sent.
 
+Because verdicts can arrive out of order, the live push reads `posted_at`, not the message id.
+Going by id would skip a message whose check took longer than the one sent after it.
+
+## Who a fan is
+
+A first pick or message quietly makes a guest. Creating an account, by email or Google, updates
+that same row, so the fan's points stay theirs.
+
+Sign-in is its own page, `/login?next=…`, so every route in ends back where the fan was.
+`web/login/next.ts` only accepts paths on this site, which stops a link using it to send a fan
+elsewhere. The service worker ignores every request to another site; when it did not, it answered
+for Google's script with our own page and sign-in failed.
+
+The landing page draws its ground with three.js (`web/landing/scene.ts`), built from shapes in code
+with no model files. It is a separate download of about 149 KB compressed that only `/` asks for, so
+the match centre does not pay for it. Each player is one skinned mesh, posed in code
+(`players.ts`), and the graphics driver prepares every material before the scene is shown: doing it
+on the first frame froze a laptop for 8.7 seconds. It lowers its resolution if frames run slow, stops when the
+tab is hidden, holds still for reduced motion, and is skipped if WebGL is missing. The batting game
+is for fun and runs in the browser only: it never touches picks, points or the leaderboard.
+
+Google sign-in goes through Firebase in the browser, which returns an ID token. The server checks
+its signature against Google's public keys, with our project as the audience, then issues the same
+token as every other login. The identity is the Firebase user id. If the email already belongs to
+a password account the login is refused, because sign-up does not verify emails and joining the
+two could hand a fan's account to whoever registered the address first.
+
 ## Trade-offs
 
 | Choice | Instead of | Why |
@@ -149,6 +180,12 @@ the lock open for every message that fan sent.
 | A hand-read commentary bank | AI commentary per ball | One call per ball would need 34,560 a day, far above any free limit. The AI writes three overs ahead instead, and the bank covers the rest. |
 
 ## What breaks first at 100,000 fans
+
+Measured on one laptop, server and clients together: 1,000 fans on one instance, 200 of them
+dropped and reconnected, slowest ball 36 ms, no gaps and no repeats. Each ball is turned into JSON
+once and kept, so a crowd reconnecting together costs sends and nothing else. More instances share
+the match over Redis. Without Redis they still stay correct by reading new balls from Postgres on a
+timer, which is slower and is what the two-instance test has run against so far.
 
 Chat. Balls grow with fans: 100,000 fans and a ball every 2.5 seconds is 40,000 sends a
 second. Chat grows with fans squared — if 1% send one message a minute, that is about 1.7

@@ -9,6 +9,7 @@ predictions and the AI all read from them. The AI is the on-field umpire — fas
 The stored balls are the third umpire.
 
 - **Live link:** _(added in Phase 0 deploy)_
+- **Pages:** `/` is the landing page (a 3D ground where you can bat an over), `/login` is sign-in, `/live` is the match centre
 - **Self-test:** `/review` — runs the contest checklist from your own browser
 - **Spec:** [SPEC.md](SPEC.md) · **Design:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
@@ -39,11 +40,15 @@ AI features fall back to their non-AI answers.
 
 | Role | Email | Password |
 | --- | --- | --- |
-| Fan | tap **Continue as a demo fan** | no password needed |
+| Fan | just pick or chat: a guest account is made on the first tap | no password needed |
 | Admin | the `ADMIN_EMAIL` you set | the `ADMIN_PASSWORD` you set |
 
-Watching needs no login at all: the app opens straight onto the live match. Predicting and
-chatting need a fan, and one tap makes one.
+Watching needs no login. A guest who later creates an account, by email or with Google, keeps
+their picks and points.
+
+"Continue with Google" uses Firebase Authentication. It appears once the four `FIREBASE_`
+variables are set, Google is turned on in the Firebase project, and the live domain is in its
+authorized domains. The server checks Google's signature itself and issues its own token.
 
 The admin can bowl at most 12 extra balls a minute per match, so publishing the login does no harm.
 
@@ -63,29 +68,30 @@ One row per ID in the spec's "Features" table.
 
 | ID | Feature | Status |
 | --- | --- | --- |
-| M1.1-M1.5 | Auth, roles, limits, one-tap demo fan | code complete, untested on a live link |
-| M2.1-M2.5 | Live feed, scoreboard, scorecard, filters | code complete, untested on a live link |
-| M3.1-M3.5 | Realtime, reconnect, backoff, slow clients | code complete; replay logic proven by test |
-| M4.1-M4.5 | Picks, locking, scoring, leaderboard | code complete, untested on a live link |
-| M5.1-M5.4 | Chat, limit, moderation, review | code complete; moderation proven by eval |
-| M6.1-M6.5 | Commentary, Ask, refusals, raw answer | code complete; guard and Ask proven by eval |
-| M7.1-M7.5 | Responsive, states, keyboard, screen reader, contrast | code complete, not yet audited |
+| Extra | Google sign-in through Firebase | token checks proven by test; needs the live domain authorized |
+| M1.1-M1.5 | Auth, roles, limits, one-tap demo fan | tested locally by the contract tests |
+| M2.1-M2.5 | Live feed, scoreboard, scorecard, filters | tested locally; `/review` re-adds the score |
+| M3.1-M3.5 | Realtime, reconnect, backoff, slow clients | tested locally: 50 fans, worst delay 15 ms, no gap or repeat |
+| M4.1-M4.5 | Picks, locking, scoring, leaderboard | tested locally, from pick to points |
+| M5.1-M5.4 | Chat, limit, moderation, review | tested locally with the word list; needs an AI key for AI moderation |
+| M6.1-M6.5 | Commentary, Ask, refusals, raw answer | tested locally without AI, from the bank and keywords; needs an AI key for the rest |
+| M7.1-M7.5 | Responsive, states, keyboard, screen reader, contrast | checked at 390 px and 1280 px; keyboard and screen reader not yet audited |
 | B1 | Wicket alerts by Web Push | code complete, needs VAPID keys and a phone |
 | B2 | Installable, opens offline with the last scorecard | code complete, untested in airplane mode |
 | B3 | Voice Ask | code complete, needs Chrome on Android |
 | R1 | Review an AI answer, re-added in SQL | code complete |
-| R2 | Review a reconnect, compared over HTTP | code complete |
+| R2 | Review a reconnect, compared over HTTP | tested locally |
 | R3 | Review a prediction, hashed in the browser | code complete; seal logic proven by test |
 | R4 | Review a blocked message, second provider | code complete |
-| R5 | `/review`, the eleven checks from the browser | code complete, untested on a live link |
-| G1 | Two instances through Redis | code complete; test written, needs a database |
+| R5 | `/review`, the eleven checks from the browser | 11 of 11 pass locally |
+| G1 | Two instances through Redis | two instances tested through the Postgres fallback; not yet run with a real Redis |
 | G2 | Innings summary with three highlights | code complete |
 | E1 | Unit, contract and socket tests in CI | **done** |
 | E2 | README, ARCHITECTURE, .env.example | **done** |
 | E3 | Daily check of the live link | **done**, needs the `LIVE_URL` variable set |
 
-Nothing above has run against a deployed URL yet. The gates that need one are the contract
-tests, the 50-fan load test and `/review`.
+"Tested locally" means against a real Postgres on one machine. The contract tests, the 50-fan
+load test and `/review` still have to be repeated on the deployed URL.
 
 ## AI usage log
 
@@ -100,3 +106,4 @@ Honest and complete, per the contest rules.
 | 25 Dec 2026 | Claude Code | The AI layer: one client for Gemini and Groq, the commentary guard, Ask intent routing, moderation. | Wrote `bank.json` by hand and read every line, as the spec requires; the script that drafts more deliberately does not write the file. Added a padded-spelling check to the word list after a smoke test showed "f u u u ck" getting through. Confirmed the word list does not block "killed it" or "murdered that ball". |
 | 25 Dec 2026 | Claude Code | Every API route, the bowl transaction, the clock, the sockets, and the whole web app. | Caught and fixed two real bugs during review: the scorecard spread was overwriting the batting team code with the rows array, and `isWide()` was read during render so the layout never responded to a resize. Replaced a helper that accepted two different argument orders, since it could not be explained in an interview. |
 | 25 Dec 2026 | Claude Code | Contract tests, the load test, the socket suite and the evals. | Investigated the eval's five "invented numbers" rather than changing the code: they were the running score at each fall of wicket, which is honest, so the test's allow-list was wrong. Corrected the 300-ball commentary test, which had been drawing from a single 217-ball game. |
+| 27 Dec 2026 | Claude Code | First full run against a real database, and fixes for what it found: a repeated ball when reconnecting to an instance that was behind, chat messages lost when moderation finished out of order, a stalled clock while Redis was down, no recovery from a dropped database connection, Ask answering questions about other matches when no AI was available, and a wrong lock countdown for new visitors. Then rebuilt the interface: landing page, scoreboard, one-tap picks, live scorecard, Google sign-in, response compression and first-visit offline support. Then replaced the landing page with a three.js ground and a timing game, moved sign-in to its own page, fixed Google sign-in (the service worker was answering for Google's script), and put See more on every long list. Added a posed batter and bowler, sound made in the browser, chat bubbles, plain-language checks and India against Pakistan as the demo teams. Added regression tests. | _To be filled in by Priyank after reading the changes._ |
