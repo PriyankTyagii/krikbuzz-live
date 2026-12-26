@@ -198,7 +198,11 @@ async function main(): Promise<void> {
   if (worst > 1000) problems.push(`the slowest ball took ${worst.toFixed(0)} ms, over the 1 second mark`);
   if (gaps.length > 0) problems.push(`${gaps.length} gaps`);
   if (repeats > 0) problems.push(`${repeats} repeats`);
-  if (Math.min(...ballCounts, 0) === 0) problems.push('at least one fan received nothing');
+  if (ballCounts.length === 0 || Math.min(...ballCounts) === 0) problems.push('at least one fan received nothing');
+  if (returned.some((f) => f.seqs.length === 0)) problems.push('a returning fan received nothing');
+  if (returned.some((f) => f.gaps.length > 0 || f.repeats > 0 || (f.seqs.length > 0 && f.seqs[0] !== (resumeFrom.get(f.id) ?? 0) + 1))) {
+    problems.push('a returning fan had a gap or a repeat');
+  }
 
   console.log('');
   if (problems.length === 0) {

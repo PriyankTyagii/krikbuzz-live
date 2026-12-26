@@ -381,6 +381,20 @@ async function main(): Promise<void> {
     must(res.body.refused === true, `it answered instead: "${res.body.answer}"`);
   });
 
+  await check('POST ask refuses a question about another match', async () => {
+    const res = await call<{ answer: string; refused: boolean }>('/api/matches/demo/ask', {
+      method: 'POST',
+      body: JSON.stringify({ question: 'What was the score in the 2011 World Cup final?' }),
+    });
+    must(res.body.refused === true, `it answered instead: "${res.body.answer}"`);
+  });
+
+  await check('a body that is not JSON returns 400', async () => {
+    const res = await call<{ error: string }>('/api/auth/login', { method: 'POST', body: '{broken' });
+    must(res.status === 400, `status ${res.status}`);
+    must(res.body.error === 'bad_request', `error ${res.body.error}`);
+  });
+
   await check('POST ask rejects an empty question with 400', async () => {
     const res = await call('/api/matches/demo/ask', { method: 'POST', body: JSON.stringify({ question: '' }) });
     must(res.status === 400, `status ${res.status}`);
@@ -455,7 +469,10 @@ function wsBase(): string {
   return base.replace(/^http/, 'ws');
 }
 
-/** Open a socket and collect `want` messages, or give up after `timeoutMs`. */
+/**
+ * Open a socket and collect `want` hello and ball messages, or give up after `timeoutMs`.
+ * Fan counts, chat and over messages share the socket and may arrive between any two balls.
+ */
 function listen(url: string, want: number, timeoutMs: number): Promise<unknown[]> {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(url);
@@ -468,7 +485,9 @@ function listen(url: string, want: number, timeoutMs: number): Promise<unknown[]
     }, timeoutMs);
 
     ws.on('message', (data: Buffer) => {
-      seen.push(JSON.parse(data.toString()));
+      const message = JSON.parse(data.toString()) as { type?: string };
+      if (message.type !== 'hello' && message.type !== 'ball') return;
+      seen.push(message);
       if (seen.length >= want) {
         clearTimeout(timer);
         ws.close();
