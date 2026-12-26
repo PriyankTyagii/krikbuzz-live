@@ -60,9 +60,12 @@ export type Feed = {
 
 export function makeFeed(matchId: string, reader: BallReader): Feed {
   const recent: Ball[] = [];
+  /** The same balls, ready to send. When a thousand fans reconnect at once, nothing is encoded again. */
+  const encoded: string[] = [];
   const fans = new Set<Fan>();
   let last = 0;
   let catching = false;
+  let running: Promise<void> = Promise.resolve();
   let heardWhileCatching = false;
   let stopped = false;
 
@@ -85,23 +88,31 @@ export function makeFeed(matchId: string, reader: BallReader): Feed {
 
   /** Only ever called with last + 1. */
   function append(ball: Ball): void {
+    const text = JSON.stringify(ball); // once, not once per fan
     recent.push(ball);
-    if (recent.length > RECENT_LIMIT) recent.shift();
+    encoded.push(text);
+    if (recent.length > RECENT_LIMIT) {
+      recent.shift();
+      encoded.shift();
+    }
     last = ball.seq;
     sawBall();
 
-    const text = JSON.stringify(ball); // once, not once per fan
     for (const fan of fans) send(fan, ball, text);
   }
 
-  async function catchUp(): Promise<void> {
-    if (stopped) return;
-    if (catching) {
-      heardWhileCatching = true;
-      return;
+  /** Resolves once the feed has read up to now, even if a read was already under way. */
+  function catchUp(): Promise<void> {
+    if (stopped) return Promise.resolve();
+    if (catching) heardWhileCatching = true;
+    else {
+      catching = true;
+      running = readMissing();
     }
-    catching = true;
+    return running;
+  }
 
+  async function readMissing(): Promise<void> {
     try {
       do {
         heardWhileCatching = false;
@@ -142,7 +153,11 @@ export function makeFeed(matchId: string, reader: BallReader): Feed {
       const from = Math.max(0, top - RECENT_LIMIT);
       const balls = await reader.since(from, RECENT_LIMIT);
       recent.length = 0;
-      for (const ball of balls) recent.push(ball);
+      encoded.length = 0;
+      for (const ball of balls) {
+        recent.push(ball);
+        encoded.push(JSON.stringify(ball));
+      }
       last = recent.length > 0 ? recent[recent.length - 1]!.seq : 0;
     },
 
@@ -160,7 +175,7 @@ export function makeFeed(matchId: string, reader: BallReader): Feed {
 
       // No await below this line, so no ball can slip in between the replay and the join.
       const fan: Fan = { ws, cursor: since };
-      for (const ball of recent) send(fan, ball, JSON.stringify(ball));
+      recent.forEach((ball, i) => send(fan, ball, encoded[i]!));
       fans.add(fan);
       return fan;
     },

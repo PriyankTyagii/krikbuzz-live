@@ -160,7 +160,8 @@ describe.skipIf(!haveDb)('two instances', () => {
     let received = 0;
 
     // Each fan keeps its own cursor across instances, which is the whole promise.
-    for (let fan = 0; fan < 10; fan += 1) {
+    // The fans run side by side; one after another would take longer than the test allows.
+    const oneFan = async (fan: number): Promise<void> => {
       let cursor = 0;
       const seen: number[] = [];
 
@@ -187,7 +188,8 @@ describe.skipIf(!haveDb)('two instances', () => {
         if (seen[i] !== seen[i - 1]! + 1) complaints.push(`fan ${fan} jumped ${seen[i - 1]} to ${seen[i]}`);
       }
       received += seen.length;
-    }
+    };
+    await Promise.all(Array.from({ length: 10 }, (_v, fan) => oneFan(fan)));
 
     console.log(`${reconnects} reconnects, ${received} balls received, ${complaints.length} complaints`);
     expect(complaints.slice(0, 10)).toEqual([]);

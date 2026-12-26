@@ -26,7 +26,7 @@ export function startSockets(
   server: Server,
   feeds: Map<string, Feed>,
 ): SocketHub {
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 }); // fans only listen; nobody needs to send more
   const live = new Set<Live>();
 
   server.on('upgrade', (req, socket, head) => {
@@ -51,8 +51,9 @@ export function startSockets(
   });
 
   async function join(ws: WebSocket, feed: Feed, sinceRaw: string | null): Promise<void> {
-    // Read `since` against the feed's own last ball, so a number from an instance that
-    // was a moment ahead does not replay balls this one has not caught up to yet.
+    // The fan may come from an instance that was a moment ahead of this one. Catch up first:
+    // clamping `since` to a feed that is behind would send the fan a ball it already has.
+    if (Number(sinceRaw) > feed.last) await feed.catchUp();
     const since = startCursor(sinceRaw, feed.last);
     const skipped = skippedCount(since, feed.last);
 
