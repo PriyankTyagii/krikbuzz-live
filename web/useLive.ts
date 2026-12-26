@@ -9,12 +9,15 @@
 //      back from one restart do not arrive together.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Ball } from '#shared/types.ts';
-import type { ChatMessage } from './api.ts';
+import { calls, type ChatMessage } from './api.ts';
 
 const BACKOFF_MS = [500, 1000, 2000, 4000, 8000] as const;
 
-/** How many balls to keep on screen. */
-const KEEP = 120;
+/** How many balls to hold. Two innings, so the live scorecard always has all of this one. */
+const KEEP = 300;
+
+/** How many older balls a fresh visitor starts with: always at least one whole innings. */
+const SEED = 150;
 
 export type OverMessage = {
   type: 'over';
@@ -110,6 +113,23 @@ export function useLive(matchId: string): Live {
     });
   }, []);
 
+  /**
+   * Older balls for a fresh visitor, over HTTP. They fill the screen only: `seen` and
+   * `order` record what the socket delivered, which is what the reconnect review checks.
+   */
+  const seed = useCallback(
+    async (latestSeq: number) => {
+      const from = Math.max(0, latestSeq - SEED);
+      const out = await calls.balls(matchId, from);
+      setBalls((held) => {
+        const have = new Set(held.map((b) => b.seq));
+        const older = out.balls.filter((b) => b.seq <= latestSeq && !have.has(b.seq));
+        return [...older, ...held].sort((a, b) => a.seq - b.seq).slice(-KEEP);
+      });
+    },
+    [matchId],
+  );
+
   const connect = useCallback(() => {
     if (unpluggedRef.current) return;
 
@@ -146,6 +166,11 @@ export function useLive(matchId: string): Live {
           setInstance(hello.instance);
           // What the fan missed while away, which is what the reconnect review checks.
           if (hello.skipped > 0) setCaughtUp(hello.skipped);
+          if (cursor.current === 0 && hello.latestSeq > 0) {
+            // Remember where we came in, so a drop before the first ball still catches up.
+            cursor.current = hello.latestSeq;
+            void seed(hello.latestSeq).catch(() => {});
+          }
           break;
         }
         case 'ball':
@@ -205,7 +230,7 @@ export function useLive(matchId: string): Live {
     ws.onerror = () => ws.close();
     // `balls.length` is only read for the first connection state, so it is not a dependency.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matchId, take]);
+  }, [matchId, take, seed]);
 
   useEffect(() => {
     connect();

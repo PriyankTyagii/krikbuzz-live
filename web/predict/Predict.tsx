@@ -1,262 +1,145 @@
-// Three large buttons, a lock countdown, the over's seal, my picks and the leaderboard.
-//
-// R3 lives here: the browser keeps the seal it was given with the pick, and when the over
-// ends it hashes the revealed salt and codes ITSELF with crypto.subtle. If they match, the
-// over cannot have been changed after the pick, and the fan does not have to trust us.
+// Pick the next over, see how the last one went, and climb the table.
 import { useCallback, useEffect, useState } from 'react';
 import { sealText, sha256Hex } from '#shared/seal.ts';
 import type { Bucket } from '#shared/types.ts';
-import { ApiError, calls, type LeaderRow, type MatchNow, type MyPick, type Review } from '../api.ts';
+import { calls, type LeaderRow, type MyPick, type Review } from '../api.ts';
+import { plural, range } from '../innings.ts';
+import { SeeMore } from '../SeeMore.tsx';
 import type { Live } from '../useLive.ts';
+import type { Picks } from './usePicks.ts';
 
 const BUCKETS: readonly Bucket[] = ['0-5', '6-10', '11+'];
 
-export function Predict({
-  matchId,
-  live,
-  now,
-  signedIn,
-  onNeedAccount,
-  onReview,
-}: {
-  matchId: string;
-  live: Live;
-  now: MatchNow | null;
-  signedIn: boolean;
-  onNeedAccount(): void;
-  onReview(review: Review): void;
-}) {
-  const [picks, setPicks] = useState<MyPick[] | null>(null);
-  const [leaders, setLeaders] = useState<{ rows: LeaderRow[]; me: LeaderRow | null } | null>(null);
-  const [scope, setScope] = useState<'all' | 'game'>('all');
-  const [sending, setSending] = useState<Bucket | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [justPicked, setJustPicked] = useState<Bucket | null>(null);
+export function Picker({ picks, live, explain = false }: { picks: Picks; live: Live; explain?: boolean }) {
+  const { open, picked, sending, problem } = picks;
+  const latest = live.latest;
 
-  // The over the server says is open now. A socket `over` message moves it on.
-  const open = live.openOver
-    ? { gameNo: live.openOver.gameNo, innings: live.openOver.innings, over: live.openOver.over, seal: live.openOver.seal }
-    : now?.openOver ?? null;
-
-  const loadPicks = useCallback(async () => {
-    if (!signedIn) {
-      setPicks(null);
-      return;
-    }
-    try {
-      setPicks((await calls.myPicks(matchId)).predictions);
-    } catch {
-      setPicks([]);
-    }
-  }, [matchId, signedIn]);
-
-  const loadLeaders = useCallback(async () => {
-    try {
-      const out = await calls.leaderboard(matchId, scope);
-      setLeaders({ rows: out.leaderboard, me: out.me });
-    } catch {
-      setLeaders(null);
-    }
-  }, [matchId, scope]);
-
-  useEffect(() => {
-    void loadPicks();
-  }, [loadPicks]);
-
-  useEffect(() => {
-    void loadLeaders();
-  }, [loadLeaders]);
-
-  // The leaderboard moves within a second of an over ending, because the server
-  // pushes it rather than the page polling for it.
-  useEffect(() => {
-    if (live.leaderboardTop) void loadLeaders();
-  }, [live.leaderboardTop, loadLeaders]);
-
-  useEffect(() => {
-    if (live.lastOver?.event === 'scored') {
-      void loadPicks();
-      setJustPicked(null);
-    }
-  }, [live.lastOver, loadPicks]);
-
-  // The open over changed, so any pick on the old one is history.
-  useEffect(() => {
-    setJustPicked(null);
-    setProblem(null);
-  }, [open?.over, open?.innings]);
-
-  const pickedThisOver =
-    justPicked ??
-    picks?.find((p) => p.over === open?.over && p.innings === open?.innings && p.game_no === open?.gameNo)?.bucket ??
-    null;
-
-  async function choose(bucket: Bucket): Promise<void> {
-    if (!signedIn) {
-      onNeedAccount();
-      return;
-    }
-    if (!open) return;
-
-    setSending(bucket);
-    setProblem(null);
-    try {
-      await calls.predict(matchId, open.innings, open.over, bucket);
-      setJustPicked(bucket);
-      void loadPicks();
-    } catch (err) {
-      setProblem(err instanceof ApiError ? err.message : 'That pick did not go through.');
-    } finally {
-      setSending(null);
-    }
+  let question = 'How many runs next over?';
+  if (open && latest) {
+    if (open.gameNo !== latest.gameNo) question = 'Next match: how many runs in the first over?';
+    else if (open.innings !== latest.innings) question = 'Second innings: how many runs in the first over?';
+    else question = `How many runs in over ${open.over}?`;
   }
 
-  // How many balls until this over locks: the open over starts when the one before it ends.
-  const ballsLeft = countdownToLock(live, open?.over ?? 0);
+  const left = open && latest && open.innings === latest.innings && open.gameNo === latest.gameNo ? legalLeft(live) : null;
 
   return (
-    <div className="stack">
-      <section className="card" aria-label="Pick the next over">
-        <h2 className="panel-title" style={{ marginTop: 0 }}>
-          {open ? `Over ${open.over}, innings ${open.innings}` : 'Next over'}
-        </h2>
-        <p className="quiet" style={{ marginTop: 0 }}>
-          How many runs will this over go for? Extras count.
-        </p>
+    <section className="section picker" aria-labelledby={explain ? 'pick-tab' : 'pick-live'}>
+      <div className="picker-head">
+        <h2 id={explain ? 'pick-tab' : 'pick-live'}>{question}</h2>
+        {left !== null && !picked && <p>{left === 0 ? 'Closing now' : `${plural(left, 'ball')} left`}</p>}
+      </div>
 
-        <div className="buckets" role="group" aria-label="Runs in the next over">
-          {BUCKETS.map((bucket) => (
-            <button
-              key={bucket}
-              type="button"
-              className="bucket"
-              aria-pressed={pickedThisOver === bucket}
-              disabled={sending !== null || pickedThisOver !== null || !open}
-              onClick={() => void choose(bucket)}
-            >
-              {bucket}
-            </button>
-          ))}
-        </div>
+      <div className="buckets" role="group" aria-label={question}>
+        {BUCKETS.map((bucket) => (
+          <button
+            key={bucket}
+            type="button"
+            aria-pressed={(picked ?? sending) === bucket}
+            disabled={!open || picked !== null || sending !== null}
+            onClick={() => void picks.choose(bucket)}
+          >
+            {range(bucket)}
+          </button>
+        ))}
+      </div>
 
-        <p className="lock-note">
-          {pickedThisOver ? (
-            <strong>Picked {pickedThisOver}. Good luck.</strong>
-          ) : ballsLeft !== null ? (
-            <>Locks in {ballsLeft} ball{ballsLeft === 1 ? '' : 's'}.</>
-          ) : (
-            <span className="quiet">Locks when the first ball of the over is bowled.</span>
-          )}
-        </p>
-
-        {open?.seal && (
-          <p className="quiet" style={{ fontSize: 13, wordBreak: 'break-all', marginBottom: 0 }}>
-            Sealed before picks opened: <code>{open.seal.slice(0, 24)}…</code>
-          </p>
-        )}
-
-        {problem && <p className="problem">{problem}</p>}
-        {!signedIn && (
-          <p className="quiet" style={{ marginBottom: 0 }}>
-            <button type="button" className="link-button" onClick={onNeedAccount}>
-              Continue as a demo fan
-            </button>{' '}
-            to get on the board.
-          </p>
-        )}
-      </section>
-
-      <MyPicks matchId={matchId} picks={picks} signedIn={signedIn} onReview={onReview} />
-
-      <Leaderboard
-        leaders={leaders}
-        scope={scope}
-        setScope={setScope}
-        onRetry={() => void loadLeaders()}
-      />
-    </div>
+      <p className="picker-note" role="status">
+        {problem ? <span className="error">{problem}</span> : <Progress picks={picks} live={live} />}
+      </p>
+      {explain && (
+        <p className="quiet">10 points for the right range, 3 if you are one range off. Wides and no-balls count.</p>
+      )}
+    </section>
   );
 }
 
-/** Balls until the open over starts, worked out from the over now being bowled. */
-function countdownToLock(live: Live, openOver: number): number | null {
+/** The one line that matters now: this over's pick as it unfolds, or how the last one did. */
+function Progress({ picks, live }: { picks: Picks; live: Live }) {
   const latest = live.latest;
-  if (!latest || openOver === 0) return null;
-  if (latest.over !== openOver - 1) return null;
+  if (!latest) return null;
 
-  const legalThisOver = live.balls.filter(
-    (b) => b.over === latest.over && b.innings === latest.innings && b.legal,
-  ).length;
-  return Math.max(0, 6 - legalThisOver);
-}
-
-function MyPicks({
-  matchId,
-  picks,
-  signedIn,
-  onReview,
-}: {
-  matchId: string;
-  picks: MyPick[] | null;
-  signedIn: boolean;
-  onReview(review: Review): void;
-}) {
-  if (!signedIn) return null;
-
-  if (picks === null) {
+  const running = picks.mine.find(
+    (p) => p.status === 'open' && p.game_no === latest.gameNo && p.innings === latest.innings && p.over === latest.over,
+  );
+  if (running) {
+    const runs = live.balls
+      .filter((b) => b.gameNo === latest.gameNo && b.innings === latest.innings && b.over === latest.over)
+      .reduce((sum, b) => sum + b.runs, 0);
     return (
-      <section className="card">
-        <div className="skeleton skeleton-row" />
-        <div className="skeleton skeleton-row" />
-      </section>
+      <>
+        This over you said <strong>{range(running.bucket)}</strong>. {plural(runs, 'run')} so far.
+      </>
     );
   }
 
+  const ended = live.lastOver?.event === 'scored' ? live.lastOver : null;
+  const settled =
+    ended &&
+    picks.mine.find(
+      (p) => p.status === 'scored' && p.game_no === ended.gameNo && p.innings === ended.innings && p.over === ended.over,
+    );
+  if (ended && settled) {
+    return (
+      <>
+        Over {ended.over} went for {ended.runs}.{' '}
+        <strong>{settled.points > 0 ? `You got ${plural(settled.points, 'point')}.` : 'No points this time.'}</strong>
+      </>
+    );
+  }
+
+  if (picks.picked) return <>Your pick is in.</>;
+  return null;
+}
+
+/** Legal balls until the over being bowled now ends, which is when picks close. */
+function legalLeft(live: Live): number {
+  const latest = live.latest!;
+  const bowled = live.balls.filter(
+    (b) => b.over === latest.over && b.innings === latest.innings && b.gameNo === latest.gameNo && b.legal,
+  ).length;
+  return Math.max(0, 6 - bowled);
+}
+
+export function MyPicks({
+  matchId,
+  picks,
+  gameNo,
+  onReview,
+}: {
+  matchId: string;
+  picks: MyPick[];
+  gameNo: number | null;
+  onReview(review: Review): void;
+}) {
+  const [limit, setLimit] = useState(3);
+  if (picks.length === 0) return null;
+
   return (
-    <section className="card" aria-label="My picks">
-      <h2 className="panel-title" style={{ marginTop: 0 }}>
-        My picks
-      </h2>
-      {picks.length === 0 ? (
-        <p className="empty">Pick the next over to get on the board.</p>
-      ) : (
-        <div className="table-wrap">
-          <table className="rows">
-            <thead>
-              <tr>
-                <th>Over</th>
-                <th>Pick</th>
-                <th>Result</th>
-                <th className="num">Points</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {picks.map((pick) => (
-                <tr key={`${pick.game_no}-${pick.innings}-${pick.over}`}>
-                  <td>
-                    {pick.game_no}.{pick.innings}.{pick.over}
-                  </td>
-                  <td>{pick.bucket}</td>
-                  <td>{pick.status === 'void' ? 'Void, never bowled' : pick.status}</td>
-                  <td className="num">{pick.status === 'scored' ? pick.points : '—'}</td>
-                  <td>
-                    {pick.ended && pick.salt && pick.codes && (
-                      <button
-                        type="button"
-                        className="link-button"
-                        onClick={() => void reviewPick(matchId, pick, onReview)}
-                      >
-                        Review
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+    <section className="section" aria-labelledby="my-picks">
+      <h2 id="my-picks">Your picks</h2>
+      <ul className="lines">
+        {picks.slice(0, limit).map((pick) => (
+          <li key={`${pick.game_no}-${pick.innings}-${pick.over}`}>
+            <span>
+              Over {pick.over}
+              {pick.game_no !== gameNo && <small> in match {pick.game_no}</small>}
+            </span>
+            <span className="lines-mid">{range(pick.bucket)}</span>
+            {pick.ended && pick.salt && pick.codes ? (
+              <button type="button" className="link" onClick={() => void reviewPick(matchId, pick, onReview)}>
+                Was it fair?
+              </button>
+            ) : (
+              <span />
+            )}
+            <strong className={pick.points === 10 ? 'points points-full' : 'points'}>
+              {pick.status === 'scored' ? `+${pick.points}` : pick.status === 'void' ? 'Not bowled' : 'Waiting'}
+            </strong>
+          </li>
+        ))}
+      </ul>
+      <SeeMore total={picks.length} shown={limit} page={3} onChange={setLimit} />
     </section>
   );
 }
@@ -285,24 +168,24 @@ async function reviewPick(
 
   onReview({
     kind: 'prediction',
-    claim: `Over ${pick.over}: picked ${pick.bucket}, scored ${pick.points}`,
+    claim: `Over ${pick.over}: you picked ${range(pick.bucket)} and got ${plural(pick.points ?? 0, 'point')}.`,
     checks: [
       {
-        label: 'The over was sealed before picks opened',
+        label: 'The over was locked in before you picked',
         ok: seal.length === 64,
-        detail: seal ? `Seal ${seal.slice(0, 16)}…, handed over with the pick.` : 'No seal was stored.',
+        detail: seal ? 'You were given a sealed copy with your pick.' : 'No sealed copy was kept.',
       },
       {
-        label: 'This browser hashed the revealed over itself',
+        label: 'Nobody changed it afterwards',
         ok: matches,
         detail: matches
-          ? 'The hash matches the seal, so the over was not changed after the pick.'
-          : `Hashed ${mine.slice(0, 16)}… but the seal says ${seal.slice(0, 16)}….`,
+          ? 'Your sealed copy matches the over that was bowled.'
+          : 'Your sealed copy does not match the over that was bowled.',
       },
       {
-        label: 'The points follow the revealed codes',
+        label: 'Your points are right',
         ok: expected === pick.points,
-        detail: `Codes ${codes} make ${runs} runs, bucket ${bucket}, worth ${expected}.`,
+        detail: `The over went for ${plural(runs, 'run')}, so a pick of ${range(pick.bucket)} earns ${plural(expected, 'point')}.`,
       },
     ],
     decision: matches && expected === pick.points ? 'stands' : 'overturned',
@@ -327,74 +210,63 @@ function neighbouring(a: string, b: string): boolean {
   return Math.abs(order.indexOf(a) - order.indexOf(b)) === 1;
 }
 
-function Leaderboard({
-  leaders,
-  scope,
-  setScope,
-  onRetry,
-}: {
-  leaders: { rows: LeaderRow[]; me: LeaderRow | null } | null;
-  scope: 'all' | 'game';
-  setScope(s: 'all' | 'game'): void;
-  onRetry(): void;
-}) {
-  return (
-    <section className="card" aria-label="Leaderboard">
-      <h2 className="panel-title" style={{ marginTop: 0 }}>
-        Leaderboard
-      </h2>
+export function Leaderboard({ matchId, live, userId }: { matchId: string; live: Live; userId: string | null }) {
+  const [scope, setScope] = useState<'all' | 'game'>('game');
+  const [table, setTable] = useState<{ rows: LeaderRow[]; me: LeaderRow | null } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [limit, setLimit] = useState(5);
 
-      <div className="filters" role="group" aria-label="Leaderboard scope">
-        <button type="button" className="filter" aria-pressed={scope === 'all'} onClick={() => setScope('all')}>
-          All time
-        </button>
-        <button type="button" className="filter" aria-pressed={scope === 'game'} onClick={() => setScope('game')}>
-          This game
-        </button>
+  const load = useCallback(async () => {
+    try {
+      const out = await calls.leaderboard(matchId, scope);
+      setTable({ rows: out.leaderboard, me: out.me });
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [matchId, scope]);
+
+  // The server pushes a message when an over is scored, so the table never polls.
+  useEffect(() => {
+    void load();
+  }, [load, live.leaderboardTop, userId]);
+
+  const outside = table?.me && table.rows.length > 0 && !table.rows.slice(0, limit).some((r) => r.userId === table.me!.userId) ? table.me : null;
+
+  return (
+    <section className="section" aria-labelledby="leaders">
+      <div className="section-head">
+        <h2 id="leaders">Leaderboard</h2>
+        <div className="switch" role="group" aria-label="Leaderboard for">
+          <button type="button" aria-pressed={scope === 'game'} onClick={() => setScope('game')}>
+            This match
+          </button>
+          <button type="button" aria-pressed={scope === 'all'} onClick={() => setScope('all')}>
+            All time
+          </button>
+        </div>
       </div>
 
-      {leaders === null ? (
-        <p className="problem">
-          Could not load the table.{' '}
-          <button type="button" className="link-button" onClick={onRetry}>
+      {failed && !table && (
+        <p className="error">
+          The leaderboard did not load.{' '}
+          <button type="button" className="link" onClick={() => void load()}>
             Try again
           </button>
         </p>
-      ) : leaders.rows.length === 0 ? (
-        <p className="empty">No points yet. The next over could change that.</p>
-      ) : (
-        <div className="table-wrap">
-          <table className="rows">
-            <thead>
-              <tr>
-                <th className="num">#</th>
-                <th>Fan</th>
-                <th className="num">Points</th>
-                <th className="num">Picks</th>
-              </tr>
-            </thead>
-            <tbody>
-              {leaders.rows.map((row) => (
-                <tr key={row.userId} className={row.userId === leaders.me?.userId ? 'me-row' : undefined}>
-                  <td className="num">{row.rank}</td>
-                  <td>{row.name}</td>
-                  <td className="num">{row.points}</td>
-                  <td className="num">{row.picks}</td>
-                </tr>
-              ))}
-              {/* My own row always shows, even when it is not in the top 50. */}
-              {leaders.me && !leaders.rows.some((r) => r.userId === leaders.me!.userId) && (
-                <tr className="me-row">
-                  <td className="num">—</td>
-                  <td>{leaders.me.name} (you)</td>
-                  <td className="num">{leaders.me.points}</td>
-                  <td className="num">{leaders.me.picks}</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
       )}
+      {table?.rows.length === 0 && <p className="empty">No points yet. Pick an over to go first.</p>}
+
+      <ol className="lines leaders">
+        {[...(table?.rows.slice(0, limit) ?? []), ...(outside ? [outside] : [])].map((row) => (
+          <li key={row.userId} className={row.userId === userId ? 'mine' : undefined}>
+            <span className={row.rank && row.rank <= 3 && row.points > 0 ? `rank rank-${row.rank}` : 'rank'}>{row.rank ?? ''}</span>
+            <span className="leader-name">{row.userId === userId ? 'You' : row.name}</span>
+            <strong className="points">{row.points}</strong>
+          </li>
+        ))}
+      </ol>
+      <SeeMore total={table?.rows.length ?? 0} shown={limit} page={5} onChange={setLimit} />
     </section>
   );
 }

@@ -27,13 +27,16 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly retryAfter: number | null;
+  /** The whole error body, for the fields only some errors carry, such as `messageId`. */
+  readonly body: Record<string, unknown>;
 
-  constructor(status: number, code: string, message: string, retryAfter: number | null) {
+  constructor(status: number, code: string, message: string, retryAfter: number | null, body: Record<string, unknown> = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.retryAfter = retryAfter;
+    this.body = body;
   }
 }
 
@@ -58,6 +61,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       problem?.error ?? 'error',
       problem?.message ?? `Request failed (${res.status}).`,
       retry ? Number(retry) : null,
+      (body as Record<string, unknown> | null) ?? {},
     );
   }
 
@@ -143,7 +147,7 @@ export type Scorecard = {
     partnership: { runs: number; balls: number; batters: [string, string] } | null;
     total: { runs: number; wickets: number; overs: string; runRate: number };
   }[];
-  summaries: { innings: number; summary: string; highlights: unknown; source: string }[];
+  summaries: { innings: number; summary: string; highlights: { kind: string; text: string; seqs: number[] }[]; source: string }[];
 };
 
 export type Prediction = {
@@ -180,6 +184,7 @@ export type LeaderRow = {
 
 export type ChatMessage = {
   id: number;
+  userId: string;
   name: string;
   text: string;
   status: 'posted';
@@ -257,6 +262,9 @@ export const calls = {
     api.post<{ token: string; user: User }>('/api/auth/signup', { email, password, name }),
   login: (email: string, password: string) =>
     api.post<{ token: string; user: User }>('/api/auth/login', { email, password }),
+  providers: () =>
+    api.get<{ firebase: { apiKey: string; authDomain: string; projectId: string; appId: string } | null }>('/api/auth/providers'),
+  google: (idToken: string) => api.post<{ token: string; user: User }>('/api/auth/google', { idToken }),
   guest: () => api.post<{ token: string; user: User }>('/api/auth/guest'),
   me: () => api.get<{ user: User }>('/api/auth/me'),
   pushKey: () => api.get<{ key: string | null; enabled: boolean }>('/api/push/key'),

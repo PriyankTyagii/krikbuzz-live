@@ -42,10 +42,10 @@ export function spokenOf(ball: TokenBall): string {
   return `${ball.runsBat} run${ball.runsBat === 1 ? '' : 's'}`;
 }
 
-export function BallToken({ ball, big = false }: { ball: TokenBall; big?: boolean }) {
+export function BallToken({ ball }: { ball: TokenBall }) {
   return (
     <span
-      className={`token token-${toneOf(ball)}${big ? ' token-big' : ''}`}
+      className={`token token-${toneOf(ball)}`}
       role="img"
       aria-label={spokenOf(ball)}
     >
@@ -54,24 +54,34 @@ export function BallToken({ ball, big = false }: { ball: TokenBall; big?: boolea
   );
 }
 
-/** One line in the ball feed. */
-export function FeedRow({ ball }: { ball: Ball }) {
+/** One ball in the feed, with a line above it when it finished an over. */
+export function FeedRow({ ball, overRuns, missed = false }: { ball: Ball; overRuns: number | null; missed?: boolean }) {
+  const big = ball.wicket !== null || ball.runsBat === 4 || ball.runsBat === 6;
   return (
-    <li className="feed-row">
-      <BallToken ball={ball} />
-      <div className="feed-text">
-        <div className="feed-head">
-          <span className="feed-label">{ball.label}</span>
-          <span className="quiet">
+    <>
+      {overRuns !== null && (
+        <li className="over-end">
+          <strong>End of over {ball.over}</strong>
+          <span>
+            {overRuns} {overRuns === 1 ? 'run' : 'runs'}
+          </span>
+          <span className="over-end-score">
+            {ball.score.batting} {ball.score.runs}-{ball.score.wickets}
+          </span>
+        </li>
+      )}
+      <li className={`feed-row${big ? ` feed-row-big feed-row-${toneOf(ball)}` : ''}${missed ? ' feed-row-missed' : ''}`}>
+        <span className="feed-label">{ball.label}</span>
+        <BallToken ball={ball} />
+        <div className="feed-text">
+          <p className="feed-line">{ball.commentary}</p>
+          <p className="feed-who">
             {surname(ball.bowler)} to {surname(ball.batter)}
-          </span>
-          <span className="feed-score">
-            {ball.score.runs}-{ball.score.wickets}
-          </span>
+            {missed && <strong> (bowled while you were away)</strong>}
+          </p>
         </div>
-        <p className="feed-line">{ball.commentary}</p>
-      </div>
-    </li>
+      </li>
+    </>
   );
 }
 
