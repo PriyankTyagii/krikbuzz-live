@@ -11,6 +11,9 @@ import { lockKey } from './db.ts';
 /** How often a standby instance asks whether the lock has freed up. */
 const LEADER_RETRY_MS = 500;
 
+/** How often the leader proves that the connection holding its lock still works. */
+const LEADER_ALIVE_MS = 3_000;
+
 export type Leader = {
   readonly isLeader: boolean;
   stop(): Promise<void>;
@@ -22,44 +25,62 @@ export type Leader = {
  */
 export function followLeader(name: string): Leader {
   const key = lockKey(`krikbuzz:leader:${name}`);
-  const client = new pg.Client({
-    connectionString: config.DATABASE_URL,
-    ssl: config.DATABASE_URL.includes('proxy.rlwy.net') ? { rejectUnauthorized: false } : undefined,
-  });
-
+  let client: pg.Client | undefined;
   let leader = false;
   let stopped = false;
-  let timer: NodeJS.Timeout | undefined;
+  let checkedAt = 0;
 
-  async function tryTakeIt(): Promise<void> {
-    if (stopped) return;
+  /** The lock lives on the connection, so losing one always means losing the other. */
+  function drop(gone: pg.Client | undefined): void {
+    if (!gone || gone !== client) return;
+    client = undefined;
+    leader = false;
+    void gone.end().catch(() => {});
+  }
+
+  async function connect(): Promise<pg.Client> {
+    const fresh = new pg.Client({
+      connectionString: config.DATABASE_URL,
+      connectionTimeoutMillis: 10_000,
+      query_timeout: 5_000,
+      keepAlive: true,
+      ssl: config.DATABASE_URL.includes('proxy.rlwy.net') ? { rejectUnauthorized: false } : undefined,
+    });
+    // Without a listener, a database restart would crash the whole process.
+    fresh.on('error', (err) => {
+      console.warn(`[${instanceName}] leader connection dropped:`, err.message);
+      drop(fresh);
+    });
+    fresh.on('end', () => drop(fresh));
+    client = fresh;
+    await fresh.connect();
+    return fresh;
+  }
+
+  async function check(): Promise<void> {
     try {
-      const got = await client.query<{ locked: boolean }>('SELECT pg_try_advisory_lock($1) AS locked', [key]);
+      const on = client ?? (await connect());
+      if (leader) {
+        // Already bowling: just prove the connection holding the lock is alive.
+        if (Date.now() - checkedAt < LEADER_ALIVE_MS) return;
+        await on.query('SELECT 1');
+        checkedAt = Date.now();
+        return;
+      }
+      const got = await on.query<{ locked: boolean }>('SELECT pg_try_advisory_lock($1) AS locked', [key]);
       const now = got.rows[0]?.locked === true;
       if (now && !leader) console.log(`[${instanceName}] took the ${name} lock: this instance bowls`);
-      leader = now;
+      // The connection may have dropped while we waited for the answer.
+      leader = now && client === on && !stopped;
+      checkedAt = Date.now();
     } catch (err) {
-      // A dropped connection means we are certainly not the leader any more.
-      leader = false;
       console.warn(`[${instanceName}] leader check failed:`, (err as Error).message);
+      drop(client);
     }
   }
 
-  const ready = client
-    .connect()
-    .then(tryTakeIt)
-    .catch((err: Error) => {
-      console.warn(`[${instanceName}] leader connection failed:`, err.message);
-    });
-
-  void ready.then(() => {
-    if (stopped) return;
-    // Keep asking, so a standby takes over about half a second after a leader dies.
-    timer = setInterval(() => {
-      if (!leader) void tryTakeIt();
-    }, LEADER_RETRY_MS);
-    timer.unref();
-  });
+  // Keep asking, so a standby takes over about half a second after a leader dies.
+  const ticker = everyTick(LEADER_RETRY_MS, check);
 
   return {
     get isLeader() {
@@ -67,11 +88,12 @@ export function followLeader(name: string): Leader {
     },
     async stop() {
       stopped = true;
-      if (timer) clearInterval(timer);
+      ticker.stop();
       leader = false;
       // Release on purpose, so a clean restart does not wait for a TCP timeout.
-      await client.query('SELECT pg_advisory_unlock($1)', [key]).catch(() => {});
-      await client.end().catch(() => {});
+      const held = client;
+      await held?.query('SELECT pg_advisory_unlock($1)', [key]).catch(() => {});
+      drop(held);
     },
   };
 }

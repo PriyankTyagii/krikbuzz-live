@@ -49,7 +49,9 @@ function memoryBus(): Bus {
  * 400 ms Postgres check, so the feed must not crash over one.
  */
 function redisBus(url: string): Bus {
-  const pub: RedisClientType = createClient({ url });
+  // No offline queue: while Redis is down a publish must fail at once, not wait for it to
+  // come back, or the ball clock would wait too.
+  const pub: RedisClientType = createClient({ url, disableOfflineQueue: true });
   const sub: RedisClientType = pub.duplicate();
   const pending = new Map<string, BusHandler>();
   let up = false;
@@ -71,7 +73,8 @@ function redisBus(url: string): Bus {
     }
   });
 
-  const ready = Promise.all([pub.connect(), sub.connect()]).catch((err: Error) => {
+  // Not awaited anywhere: connect() keeps retrying, and the app must start without Redis.
+  void Promise.all([pub.connect(), sub.connect()]).catch((err: Error) => {
     console.warn('[bus] redis unavailable, falling back to Postgres catch-up:', err.message);
   });
 
@@ -81,16 +84,17 @@ function redisBus(url: string): Bus {
       return up;
     },
     async publish(channel, payload) {
-      await ready;
+      if (!pub.isReady) return;
       await pub.publish(channel, payload).catch(() => {});
     },
     async subscribe(channel, handler) {
       pending.set(channel, handler);
-      await ready;
-      await sub.subscribe(channel, handler).catch(() => {});
+      // If it is not up yet, the 'ready' listener above subscribes everything in `pending`.
+      if (sub.isReady) await sub.subscribe(channel, handler).catch(() => {});
     },
     async close() {
-      await Promise.allSettled([pub.quit(), sub.quit()]);
+      pub.destroy();
+      sub.destroy();
     },
   };
 }

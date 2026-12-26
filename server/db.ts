@@ -17,7 +17,7 @@ pg.types.setTypeParser(20, (v) => Number(v));
 pg.types.setTypeParser(1700, (v) => Number(v));
 
 function poolFor(max: number): pg.Pool {
-  return new pg.Pool({
+  const made = new pg.Pool({
     connectionString: config.DATABASE_URL,
     max,
     idleTimeoutMillis: 30_000,
@@ -25,6 +25,10 @@ function poolFor(max: number): pg.Pool {
     // Railway's public proxy needs TLS; its private network does not offer it.
     ssl: config.DATABASE_URL.includes('proxy.rlwy.net') ? { rejectUnauthorized: false } : undefined,
   });
+  // An idle connection can drop when the database restarts. The pool replaces it on the next
+  // query, but with no listener here Node would treat it as a crash.
+  made.on('error', (err) => console.warn('[db] idle connection dropped:', err.message));
+  return made;
 }
 
 /** Everything that serves a request. */
