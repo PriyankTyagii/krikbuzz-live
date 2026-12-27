@@ -52,6 +52,8 @@ Rules:
   Do not correct it and do not map it to the list yourself.
 - If the question is about a player who is NOT in the list above, still copy the name. Code
   will decide that it is not in this match.
+- A question about one named player is "batter" (runs, balls, boundaries) or "bowler" (wickets,
+  economy). Never use "top_scorer" or "top_wicket_taker" when a player is named.
 - Use "cannot_answer" for anything the stored balls cannot answer: real players, other
   matches, opinions, the weather, who will win, or anything off the cricket.
 - Return at most two intents, most relevant first.
@@ -184,9 +186,25 @@ export async function answerQuestion(question: string, facts: MatchFacts, player
     }
   }
 
-  const intent = read.intents[0]!;
+  const intent = intentFor(read, players);
   const answer = runIntent(intent, read, facts, players);
   return { ...answer, intent, read, byKeyword };
+}
+
+/**
+ * The model sometimes copies a name but picks a match-wide statistic, such as "top_scorer"
+ * for "how many runs did Virat Kohli score?". The name decides: it goes to a player intent,
+ * where anyone outside the 22 is refused. This is code, so no wording can talk its way past.
+ */
+export function intentFor(read: QuestionRead, players: readonly string[]): Intent {
+  const intent = read.intents[0]!;
+  const name = read.player?.trim().toLowerCase();
+  if (!name || intent === 'batter' || intent === 'bowler' || intent === 'cannot_answer') return intent;
+  if (TEAMS.some((t) => t.name.toLowerCase() === name || t.code.toLowerCase() === name)) return intent;
+
+  if (intent === 'top_wicket_taker') return 'bowler';
+  if (intent === 'top_scorer' || !matchPlayer(name, players)) return 'batter';
+  return intent;
 }
 
 /** One switch, one call into shared/stats.ts. Nothing here writes a number. */
