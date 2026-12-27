@@ -7,7 +7,7 @@ import { buildScorecard, tally } from '#shared/rules.ts';
 import { count } from '#shared/stats.ts';
 import type { ScriptedBall } from '#shared/types.ts';
 import { query } from '../db.ts';
-import { checkLine } from './guard.ts';
+import { checkSummary, type Figure } from './guard.ts';
 import { askModel } from './llm.ts';
 
 export type Highlight = { kind: string; text: string; seqs: number[] };
@@ -70,6 +70,14 @@ export function pickHighlights(
   return out.slice(0, 3);
 }
 
+/** "Aniket Pawar made 73 from 52 balls" gives { name: 'Aniket Pawar', figure: '73 from 52' }. */
+export function figuresOf(highlights: readonly Highlight[]): Figure[] {
+  return highlights.flatMap((h) => {
+    const found = h.text.match(/^(.+?) (?:made|took) (\d+ (?:from|for) \d+)/);
+    return found ? [{ name: found[1]!, figure: found[2]! }] : [];
+  });
+}
+
 const Worded = z.object({ summary: z.string() });
 const WORDED_SCHEMA = {
   type: 'object',
@@ -101,6 +109,8 @@ export async function writeInningsSummary(
       'You are given facts about a completed cricket innings, already written as sentences. ' +
       'Rewrite them as two or three flowing sentences of a TV wrap-up. You must not add any ' +
       'number or name that is not in the facts, and you must not leave out the final score. ' +
+      'Copy figures such as "73 from 52 balls", "2 for 25" and "169 for 8" exactly, in digits, ' +
+      'and put each player\'s name before their figures. Stay under 60 words. ' +
       'Return JSON: {"summary":"..."}',
     user: plain,
     schema: Worded,
@@ -108,31 +118,19 @@ export async function writeInningsSummary(
     timeoutMs: 8000,
   });
 
-  // Checked against the same facts, so a reworded summary cannot smuggle a number in.
-  const names = [...new Set(balls.flatMap((b) => [b.batter, b.nonStriker, b.bowler]))];
-  const allowed = {
-    runs: counted.runs,
-    runsBat: counted.runs,
-    extras: counted.extras.total,
-    over: Math.floor(counted.legalBalls / 6),
-    label: `${Math.floor(counted.legalBalls / 6)}.${counted.legalBalls % 6}`,
-    names,
-  };
-
   let summary = plain;
   let source: 'ai' | 'facts' = 'facts';
 
+  // Checked against the same facts, so a reworded summary cannot smuggle a number in.
+  const names = [...new Set(balls.flatMap((b) => [b.batter, b.nonStriker, b.bowler]))];
+  const total = `${counted.runs} for ${counted.wickets}`;
   if (reply) {
-    // The guard is strict about numbers, so a summary is only accepted when every number
-    // in it also appears in the plain version.
-    const numbersInPlain = new Set((plain.match(/\d+/g) ?? []).map(Number));
-    const numbersInReply = (reply.summary.match(/\d+/g) ?? []).map(Number);
-    const noInvention = numbersInReply.every((n) => numbersInPlain.has(n));
-    const namesOk = checkLine(reply.summary.replace(/\d+/g, '1'), { ...allowed, runs: 1, runsBat: 1, extras: 1 }).ok;
-
-    if (noInvention && namesOk && reply.summary.length > 40) {
-      summary = reply.summary;
+    const verdict = checkSummary(reply.summary, { plain, names, total, figures: figuresOf(highlights) });
+    if (verdict.ok) {
+      summary = reply.summary.trim();
       source = 'ai';
+    } else {
+      console.warn('[summary] kept the plain facts:', verdict.reason);
     }
   }
 

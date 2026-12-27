@@ -80,6 +80,58 @@ function allowedNames(facts: BallFacts): Set<string> {
 
 export type GuardResult = { ok: boolean; reason: string };
 
+export type Figure = { name: string; figure: string };
+
+export type SummaryFacts = {
+  /** The same facts as plain sentences, written by code. */
+  plain: string;
+  names: string[];
+  /** The final score, such as "169 for 8". */
+  total: string;
+  figures: Figure[];
+};
+
+/**
+ * Check a reworded innings summary. Every number must be in the plain version, the final
+ * score must be there, and each player's figures must be copied exactly and follow that
+ * player's name, so a real number can never be given to the wrong person.
+ */
+export function checkSummary(text: string, facts: SummaryFacts): GuardResult {
+  if (text.trim().length < 40) return { ok: false, reason: 'too short' };
+  if (text.length > 500) return { ok: false, reason: 'too long' };
+
+  const numbers = new Set([0, 1, ...(facts.plain.match(/\d+/g) ?? []).map(Number)]);
+  for (const digits of text.match(/\d+/g) ?? []) {
+    if (!numbers.has(Number(digits))) return { ok: false, reason: `number ${digits} is not in the facts` };
+  }
+  for (const word of text.toLowerCase().match(/[a-z']+/g) ?? []) {
+    const value = ALWAYS_FINE.has(word) ? undefined : NUMBER_WORDS[word];
+    if (value !== undefined && !numbers.has(value)) return { ok: false, reason: `"${word}" is not in the facts` };
+  }
+
+  const known = new Set(facts.names.flatMap((n) => n.toLowerCase().split(' ')));
+  for (const word of text.match(/(?<![.!?]\s)(?<!^)\b[A-Z][a-z]{2,}\b/g) ?? []) {
+    if (!known.has(word.toLowerCase())) return { ok: false, reason: `"${word}" is not a name in this innings` };
+  }
+
+  if (!text.includes(facts.total)) return { ok: false, reason: 'the final score is missing' };
+
+  const surnames = facts.names.map((n) => n.split(' ').at(-1)!);
+  for (const { name, figure } of facts.figures) {
+    const at = text.indexOf(figure);
+    if (at === -1) return { ok: false, reason: `"${figure}" is missing or changed` };
+    // The nearest player named before the figures is the one they are given to.
+    const before = text.slice(0, at);
+    const nearest = surnames.reduce((a, b) => (before.lastIndexOf(b) > before.lastIndexOf(a) ? b : a), surnames[0]!);
+    const surname = name.split(' ').at(-1)!;
+    if (!before.includes(surname) || nearest !== surname) {
+      return { ok: false, reason: `"${figure}" is not given to ${name}` };
+    }
+  }
+
+  return { ok: true, reason: 'ok' };
+}
+
 /**
  * Check one line against one ball's facts.
  * A capitalised word that is not a known name is treated as a name, which catches
