@@ -77,7 +77,7 @@ points at it. The exact DDL is
 | `games` | One row per game, with its seed | The seed is secret until the game ends |
 | `overs` | All 40 overs of every game, sealed | `salt` and `codes` stay hidden until `ended` |
 | `balls` | Every delivery ever bowled | `PRIMARY KEY (match_id, seq)` — two leaders can never write the same ball |
-| `ai_lines` | Commentary written up to three overs ahead | Keyed by `ball_index`, so a restart does not pay for the same line twice |
+| `ai_lines` | Commentary written up to eight overs ahead | Keyed by `ball_index`, so a restart does not pay for the same line twice |
 | `predictions` | One pick per fan per over | `PRIMARY KEY (match_id, game_no, innings, over, user_id)` |
 | `chat_messages` | Every message, including blocked ones | A partial index on `status = 'posted'` keeps the room read cheap |
 | `asks` | Every question and its answer | `as_of_seq` is what makes an answer reviewable later |
@@ -177,7 +177,7 @@ two could hand a fan's account to whoever registered the address first.
 | A cursor on every socket | Sticky sessions | The host may spread traffic at random with no sticky sessions, so a reconnect can land on either instance. The fan says where it got to. |
 | Rate limits in memory | Rate limits in Postgres | No database round trip on the hot path. The limits that must be *exact* — five chat messages, one pick per over — are enforced in Postgres instead. |
 | The AI picks the intent; code does the maths | The AI answers directly | The model never sees a score, so it has no number to repeat and none to invent. |
-| A hand-read commentary bank | AI commentary per ball | One call per ball would need 34,560 a day, far above any free limit. The AI writes three overs ahead instead, and the bank covers the rest. |
+| A hand-read commentary bank | AI commentary per ball | One call per ball would need 34,560 a day, far above any free limit. The AI writes eight overs in one call instead, only while someone watches, and the bank covers the rest. |
 
 ## What breaks first at 100,000 fans
 

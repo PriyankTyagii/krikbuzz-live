@@ -2,7 +2,7 @@
 //
 // One call per ball would need 34,560 calls a day, far above any free limit. So the AI
 // writes ahead: while at least one fan is watching, the leader keeps lines ready for the
-// next three overs with one call for all three. When a ball is bowled, its written line is
+// next eight overs with one call for all eight. When a ball is bowled, its written line is
 // used if there is one; otherwise a bank line is used. Either way a ball never waits.
 import { z } from 'zod';
 import type { GameScript, ScriptedBall } from '#shared/types.ts';
@@ -122,16 +122,34 @@ Rules you must not break:
 
 Return JSON: {"lines":[{"index":<the index given>,"line":"<your line>"}]}`;
 
+/** Top up only once fewer than this many overs are ready. */
+const LOW_OVERS = 2;
+
+/** True when the overs coming up already have lines, so no call is needed yet. */
+export function stillReady(
+  upcoming: readonly { index: number; ball: { innings: number; over: number } }[],
+  known: ReadonlySet<number>,
+): boolean {
+  const last = upcoming.at(-1);
+  if (!last) return true;
+  // The guard drops a line now and then, so one line in the furthest over is proof enough
+  // that it was written. Asking again for every dropped line would spend the day's calls.
+  return upcoming.some(
+    (s) => s.ball.innings === last.ball.innings && s.ball.over === last.ball.over && known.has(s.index),
+  );
+}
+
 /**
- * Write lines for the next three overs in one call.
- * Only runs while a fan is watching, and may use 60% of the day's Gemini budget.
+ * Write lines for the next eight overs in one call, and not again until two are left.
+ * That is about 40 calls an hour. Only runs while a fan is watching, and may use 60% of
+ * the day's Gemini budget.
  */
 export async function writeAhead(
   matchId: string,
   gameNo: number,
   script: GameScript,
   fromBallIndex: number,
-  overs = 3,
+  overs = 8,
 ): Promise<number> {
   const slice = ballsForNextOvers(script, fromBallIndex, overs);
   if (slice.length === 0) return 0;
@@ -142,6 +160,7 @@ export async function writeAhead(
     [matchId, gameNo, slice.map((s) => s.index)],
   );
   const known = new Set(have.map((r) => r.ball_index));
+  if (stillReady(ballsForNextOvers(script, fromBallIndex, LOW_OVERS), known)) return 0;
   const wanted = slice.filter((s) => !known.has(s.index));
   if (wanted.length === 0) return 0;
 
@@ -169,7 +188,7 @@ export async function writeAhead(
     user,
     schema: WrittenLines,
     jsonSchema: WRITER_SCHEMA,
-    timeoutMs: 20_000,
+    timeoutMs: 30_000,
     budgetShare: 0.6,
   });
   if (!reply) return 0;
