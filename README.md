@@ -85,7 +85,7 @@ One row per ID in the spec's "Features" table.
 | R3 | Review a prediction, hashed in the browser | code complete; seal logic proven by test |
 | R4 | Review a blocked message, second provider | code complete |
 | R5 | `/review`, the eleven checks from the browser | live: 11 of 11 pass |
-| G1 | Two instances through Redis | two instances tested through the Postgres fallback; not yet run with a real Redis |
+| G1 | Two instances through Redis | live: Redis carries the balls, with one server running. Two instances tested through the Postgres fallback, not yet through Redis |
 | G2 | Innings summary with three highlights | code picks the facts, Gemini words them, and a guard keeps every figure with its player |
 | E1 | Unit, contract and socket tests | pass locally, and the contract tests pass live. The GitHub Actions workflow is written, but GitHub has not started any run because of a billing lock on the account |
 | E2 | README, ARCHITECTURE, .env.example | **done** |
@@ -93,6 +93,15 @@ One row per ID in the spec's "Features" table.
 
 "Live" means checked on the deployed URL on 27 Dec 2026. "Tested locally" means against a real
 Postgres on one machine.
+
+## What the AI writes
+
+- **Commentary:** Gemini writes the ball-by-ball lines from each ball's own facts, eight overs at a
+  time, while someone is watching. If a line is not ready, or the free daily allowance is spent, a
+  ready-made line is used, so a ball never waits. Each ball says which it was, in `commentarySource`.
+- **Ask the match:** the AI works out what is being asked. Code works out the answer from stored balls.
+- **Chat checks:** the AI judges each message, with a word list behind it.
+- **Innings summary:** code picks the facts, the AI words them, and a guard checks every figure.
 
 ## Hosting
 
