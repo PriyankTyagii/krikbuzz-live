@@ -24,6 +24,9 @@ export function Chat({
   const list = useRef<HTMLUListElement>(null);
   /** Follow new messages only while the fan is at the bottom, never while reading back. */
   const following = useRef(true);
+  /** Messages that arrived while the fan was reading back. */
+  const [below, setBelow] = useState(0);
+  const count = useRef(0);
 
   useEffect(() => {
     calls
@@ -39,8 +42,22 @@ export function Chat({
 
   useEffect(() => {
     const node = list.current;
-    if (node && following.current) node.scrollTop = node.scrollHeight;
+    const added = messages.length - count.current;
+    count.current = messages.length;
+    if (!node) return;
+    if (following.current) node.scrollTop = node.scrollHeight;
+    else if (added > 0) setBelow((n) => n + added);
   }, [messages.length]);
+
+  function toNewest(): void {
+    following.current = true;
+    setBelow(0);
+    const node = list.current;
+    node?.scrollTo({ top: node.scrollHeight, behavior: 'smooth' });
+  }
+
+  /** Only messages that arrive live pop in; the history is simply there. */
+  const arrived = new Set(live.chat.map((m) => m.id));
 
   async function send(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -93,6 +110,7 @@ export function Chat({
         onScroll={(e) => {
           const el = e.currentTarget;
           following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+          if (following.current && below > 0) setBelow(0);
         }}
       >
         {history !== null && messages.length === 0 && (
@@ -102,13 +120,16 @@ export function Chat({
           const mine = m.userId === user?.id;
           const follows = messages[i - 1]?.userId === m.userId; // the same fan, still talking
           return (
-            <li key={m.id} className={`message${mine ? ' mine' : ''}${follows ? ' follows' : ''}`}>
+            <li
+              key={m.id}
+              className={`message${mine ? ' mine' : ''}${follows ? ' follows' : ''}${arrived.has(m.id) ? ' arrived' : ''}`}
+            >
               {!mine && (
                 <span className={`avatar avatar-${toneFor(m.userId)}`} aria-hidden="true">
                   {follows ? '' : m.name.charAt(0).toUpperCase()}
                 </span>
               )}
-              <div className="bubble">
+              <div className={`bubble${onlyEmoji(m.text) ? ' bubble-emoji' : ''}`}>
                 <p className={follows ? 'visually-hidden' : 'bubble-name'}>
                   {mine ? 'You' : m.name} <time dateTime={m.createdAt}>{clock(m.createdAt)}</time>
                 </p>
@@ -118,6 +139,12 @@ export function Chat({
           );
         })}
       </ul>
+
+      {below > 0 && (
+        <button type="button" className="chat-below" onClick={toNewest}>
+          {below === 1 ? '1 new message' : `${below} new messages`} <span aria-hidden="true">↓</span>
+        </button>
+      )}
 
       {problem && (
         <p className="error" role="alert">
@@ -159,6 +186,10 @@ export function Chat({
     </section>
   );
 }
+
+/** One to three emoji and nothing else, which read better large and without a bubble. */
+const onlyEmoji = (text: string): boolean =>
+  /^(?:\p{Extended_Pictographic}[\p{Emoji_Modifier}\u200d\ufe0f\p{Extended_Pictographic}]*\s*){1,3}$/u.test(text.trim());
 
 /** A fan keeps the same one of four colours for as long as they talk. */
 function toneFor(userId: string): number {

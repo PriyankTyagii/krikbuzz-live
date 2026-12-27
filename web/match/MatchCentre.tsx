@@ -1,6 +1,6 @@
 // The match centre: the scoreboard, five tabs on a phone, three columns on a desk, and the
 // Third Umpire screen that any panel can open.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { AccountSheet, type Settings } from '../Account.tsx';
 import { savedToken } from '../api.ts';
 import { Ask } from '../ask/Ask.tsx';
@@ -56,6 +56,15 @@ export function MatchCentre({ matchId }: { matchId: string }) {
     const b = live.latest;
     return `${b.label}. ${b.commentary} ${b.score.runs} for ${b.score.wickets}.`;
   }, [settings.readEveryBall, live.latest]);
+
+  // How many messages arrived from other fans since the chat was last open.
+  const newestChat = live.chat.reduce((top, m) => Math.max(top, m.id), 0);
+  const [seenChat, setSeenChat] = useState(0);
+  const chatOpen = wide || tab === 'chat';
+  useEffect(() => {
+    if (chatOpen) setSeenChat(newestChat);
+  }, [chatOpen, newestChat]);
+  const unread = chatOpen ? 0 : live.chat.filter((m) => m.id > seenChat && m.userId !== user?.id).length;
 
   const show = (id: Tab): boolean => wide || tab === id;
   const offline = live.connection === 'offline' || live.connection === 'unplugged';
@@ -142,11 +151,24 @@ export function MatchCentre({ matchId }: { matchId: string }) {
         </div>
       </main>
 
-      <nav className="tabs" aria-label="Sections">
+      <nav
+        className="tabs"
+        aria-label="Sections"
+        style={{ '--at': TABS.findIndex((t) => t.id === tab) } as CSSProperties}
+      >
+        <span className="tab-bubble" aria-hidden="true" />
         {TABS.map((t) => (
           <a key={t.id} href={`#${t.id}`} aria-current={tab === t.id ? 'page' : undefined}>
-            <Icon name={t.id} />
+            <span className="tab-icon">
+              <Icon name={t.id} />
+              {t.id === 'chat' && unread > 0 && (
+                <span key={unread} className="tab-count" aria-hidden="true">
+                  {unread > 9 ? '9+' : unread}
+                </span>
+              )}
+            </span>
             {t.label}
+            {t.id === 'chat' && unread > 0 && <span className="visually-hidden">, {plural(unread, 'new message')}</span>}
           </a>
         ))}
       </nav>
