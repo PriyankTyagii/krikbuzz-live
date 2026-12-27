@@ -11,6 +11,7 @@ export function useMatch(matchId: string) {
   const [user, setUser] = useState<User | null>(null);
   const [now, setNow] = useState<MatchNow | null>(null);
   const [review, setReview] = useState<{ review: Review; balls?: Ball[] } | null>(null);
+  const [missing, setMissing] = useState(false);
   const live = useLive(matchId);
 
   useEffect(() => {
@@ -29,7 +30,9 @@ export function useMatch(matchId: string) {
     calls
       .match(matchId)
       .then(setNow)
-      .catch(() => {});
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 404) setMissing(true);
+      });
   }, [live.lastOver, matchId]);
 
   /**
@@ -139,7 +142,7 @@ export function useMatch(matchId: string) {
     });
   }, [live.receivedSeqs, live.caughtUp, matchId, openReview]);
 
-  return { matchId, live, now, user, setUser, ensureUser, picks, review, openReview, closeReview, readBalls, reviewReconnect };
+  return { matchId, missing, live, now, user, setUser, ensureUser, picks, review, openReview, closeReview, readBalls, reviewReconnect };
 }
 
 export type Match = ReturnType<typeof useMatch>;

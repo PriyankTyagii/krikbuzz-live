@@ -2430,6 +2430,107 @@ input:not([type='checkbox']) {
   }
 }
 
+/* ---------- not found ---------- */
+
+.lost {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: calc(16px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+  background: var(--board);
+  color: var(--chalk);
+}
+
+.lost main {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  margin: auto;
+  padding: 24px 0;
+  text-align: center;
+}
+
+.lost-plates {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.lost-plates span {
+  display: grid;
+  place-items: center;
+  width: clamp(76px, 24vw, 124px);
+  aspect-ratio: 4 / 5;
+  border-radius: 8px;
+  background: var(--plate);
+  font-size: clamp(64px, 20vw, 108px);
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* The nought is the ball, dropping in from the hit that lost it. */
+.lost-ball {
+  width: 62%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    linear-gradient(90deg, transparent 44%, var(--chalk) 44% 47%, transparent 47% 53%, var(--chalk) 53% 56%, transparent 56%),
+    var(--wicket);
+  animation: lost-drop 0.9s cubic-bezier(0.3, 0, 0.6, 1) both;
+}
+
+@keyframes lost-drop {
+  0% {
+    transform: translateY(-70vh) rotate(-300deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  55% {
+    transform: translateY(0) rotate(-60deg);
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.5, 1);
+  }
+  75% {
+    transform: translateY(-34px) rotate(-10deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.5);
+  }
+  100% {
+    transform: translateY(0) rotate(24deg);
+  }
+}
+
+.lost h1 {
+  font-size: clamp(28px, 7vw, 42px);
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.lost-why {
+  max-width: 38ch;
+  color: var(--chalk-dim);
+  text-wrap: balance;
+}
+
+.lost-score {
+  font-size: 15px;
+  color: var(--chalk-dim);
+}
+
+.lost-score .live-dot {
+  display: inline-block;
+}
+
+.lost-score strong {
+  margin: 0 6px;
+  color: var(--chalk);
+}
+
+.lost-ways {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

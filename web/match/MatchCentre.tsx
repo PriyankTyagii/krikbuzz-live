@@ -8,6 +8,7 @@ import { Chat } from '../chat/Chat.tsx';
 import { Icon } from '../Icon.tsx';
 import { plural } from '../innings.ts';
 import { loginLink } from '../login/next.ts';
+import { NotFound } from '../NotFound.tsx';
 import { Leaderboard, MyPicks, Picker } from '../predict/Predict.tsx';
 import { ReviewScreen } from '../umpire/ReviewScreen.tsx';
 import { useMatch } from '../useMatch.ts';
@@ -46,7 +47,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
   const wide = useWide();
   const [accountOpen, setAccountOpen] = useState(false);
   const [settings, setSettings] = useState<Settings>({ readEveryBall: false });
-  const { live, now, user, picks, review, openReview, closeReview, readBalls, reviewReconnect } =
+  const { missing, live, now, user, picks, review, openReview, closeReview, readBalls, reviewReconnect } =
     useMatch(matchId);
 
   // "Announce every ball" turns the quiet live region into a talkative one.
@@ -77,6 +78,8 @@ export function MatchCentre({ matchId }: { matchId: string }) {
 
   const show = (id: Tab): boolean => wide || tab === id;
   const offline = live.connection === 'offline' || live.connection === 'unplugged';
+
+  if (missing) return <NotFound what="match" />;
 
   return (
     <div className={`app app-${tab}`}>

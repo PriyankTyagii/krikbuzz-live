@@ -9,6 +9,7 @@ import helmet from 'helmet';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pageAt } from '#shared/pages.ts';
 import type { Ball, ScriptedBall } from '#shared/types.ts';
 import { commentaryFor, writeAhead } from './ai/commentary.ts';
 import { writeInningsSummary } from './ai/summary.ts';
@@ -317,7 +318,9 @@ async function main(): Promise<void> {
   // Vite puts a hash in every asset name, so those never change and can be kept for good.
   app.use('/assets', express.static(join(root, 'dist', 'assets'), { immutable: true, maxAge: '1y', fallthrough: false }));
   app.use(express.static(join(root, 'dist'), { index: false, maxAge: 0 }));
-  app.get(/^\/(?!api\/|ws(\?|$)).*/, (_req, res) => {
+  app.get(/^\/(?!api\/|ws(\?|$)).*/, (req, res) => {
+    // The app draws its own "not found" page; the status tells browsers and search engines.
+    if (!pageAt(req.path)) res.status(404);
     res.sendFile(join(root, 'dist', 'index.html'), (err) => {
       if (err) res.status(503).type('text/plain').send('Web app not built yet. Run: npm run build');
     });
