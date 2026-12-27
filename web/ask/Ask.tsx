@@ -12,8 +12,8 @@ type Recognition = {
   start(): void;
   stop(): void;
   onresult: ((event: { results: { 0: { 0: { transcript: string } } } }) => void) | null;
-  onerror: (() => void) | null;
   onend: (() => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
 };
 
 function recognitionMaker(): (new () => Recognition) | null {
@@ -43,6 +43,7 @@ export function Ask({
   const [asking, setAsking] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>(FALLBACK);
   const [listening, setListening] = useState(false);
+  const [micProblem, setMicProblem] = useState<string | null>(null);
   const recogniser = useRef<Recognition | null>(null);
   const nextId = useRef(1);
 
@@ -91,8 +92,19 @@ export function Ask({
     hears.continuous = false;
     hears.interimResults = false;
     hears.onresult = (event) => void ask(event.results[0][0].transcript, { aloud: true });
-    hears.onerror = () => setListening(false);
     hears.onend = () => setListening(false);
+    hears.onerror = ({ error }) => {
+      setListening(false);
+      if (error === 'aborted') return;
+      setMicProblem(
+        error === 'not-allowed'
+          ? 'The microphone is blocked. Allow it in your browser settings, or type your question.'
+          : error === 'no-speech'
+            ? 'I didn’t hear anything. Tap the microphone and try again.'
+            : 'Voice isn’t working just now. You can type your question instead.',
+      );
+    };
+    setMicProblem(null);
     setListening(true);
     hears.start();
   }
@@ -169,6 +181,12 @@ export function Ask({
           Ask
         </button>
       </form>
+
+      {micProblem && (
+        <p className="error" role="alert">
+          {micProblem}
+        </p>
+      )}
 
       <div aria-live="polite">{entries[0] && answerTo(entries[0])}</div>
 
