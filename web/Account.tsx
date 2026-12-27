@@ -67,7 +67,7 @@ export function AccountSheet({
               <p className="quiet">
                 {user
                   ? `Others see you as ${user.name}. Create an account and your points come with you.`
-                  : 'You can pick and chat without one. With an account, your points follow you to any phone.'}
+                  : 'You can make picks without one. An account lets you chat, and keeps your points on any phone.'}
               </p>
               <a className="button" href={loginLink(user ? 'signup' : 'login')}>
                 {user ? 'Save my points' : 'Sign in or create account'}
