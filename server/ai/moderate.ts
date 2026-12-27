@@ -139,7 +139,8 @@ export async function moderate(text: string): Promise<Verdict> {
     user: text,
     schema: Decision,
     jsonSchema: DECISION_SCHEMA,
-    timeoutMs: 2500,
+    // Gemini usually takes 1.5 to 3 seconds. Any tighter and the blunt word list decides instead.
+    timeoutMs: 6000,
   });
 
   if (decided) {
