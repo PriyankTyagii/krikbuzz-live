@@ -37,7 +37,10 @@ export function Picker({ picks, live, explain = false }: { picks: Picks; live: L
             type="button"
             aria-pressed={(picked ?? sending) === bucket}
             disabled={!open || picked !== null || sending !== null}
-            onClick={() => void picks.choose(bucket)}
+            onClick={() => {
+              navigator.vibrate?.(12); // a small tap back, on phones that have one
+              void picks.choose(bucket);
+            }}
           >
             {range(bucket)}
           </button>

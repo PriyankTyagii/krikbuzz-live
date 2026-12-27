@@ -2032,6 +2032,178 @@ input:not([type='checkbox']) {
 
 /* ---------- a small phone, then a desk ---------- */
 
+/* ---------- motion ---------- */
+
+/* Moving between pages fades, rather than flashing white. */
+@view-transition {
+  navigation: auto;
+}
+
+/* A tab's panels slide in from the side the tab sits on. */
+.panels {
+  overflow-x: clip;
+}
+
+.panels > .column {
+  animation: slide-in 260ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--slide, 0) * 28px));
+  }
+}
+
+/* The board glows for a four, a six or a wicket, then settles. */
+.board:not(.board-compact) {
+  position: relative;
+  z-index: 1;
+}
+
+.moment {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0;
+  background: radial-gradient(120% 130% at 100% 100%, var(--glow), transparent 68%);
+  animation: glow 1.8s ease-out;
+}
+
+.moment-four {
+  --glow: var(--four);
+}
+
+.moment-six {
+  --glow: #8a3fbb;
+}
+
+.moment-wicket {
+  --glow: #c8322a;
+}
+
+@keyframes glow {
+  0% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.this-over .token,
+.mini-score .token {
+  animation: pop 260ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.feed > .feed-row:first-child,
+.feed > .over-end:first-child,
+.feed > .over-end:first-child + .feed-row {
+  animation: ball-in 340ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+@keyframes ball-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+.buckets button {
+  transition:
+    transform 160ms cubic-bezier(0.3, 1.5, 0.5, 1),
+    background-color 180ms,
+    border-color 180ms;
+}
+
+.buckets button[aria-pressed='true'] {
+  transform: scale(1.03);
+}
+
+.button,
+.suggestions button,
+.switch button {
+  transition:
+    transform 120ms,
+    background-color 160ms,
+    color 160ms;
+}
+
+.suggestions button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.skeleton {
+  background: linear-gradient(100deg, var(--wash) 40%, #f8fbf8 50%, var(--wash) 60%) 0 0 / 300% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.live-dot {
+  animation: beat 2s ease-out infinite;
+}
+
+@keyframes beat {
+  from {
+    box-shadow: 0 0 0 0 rgb(255 90 79 / 60%);
+  }
+  70%,
+  to {
+    box-shadow: 0 0 0 7px rgb(255 90 79 / 0%);
+  }
+}
+
+/* The score, pinned to the top once the board has scrolled away. */
+.mini-score {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: calc(8px + env(safe-area-inset-top)) var(--side) 8px;
+  border: 0;
+  background: var(--board);
+  color: var(--chalk);
+  text-align: left;
+  box-shadow: 0 4px 16px rgb(10 38 24 / 25%);
+  transform: translateY(-110%);
+  visibility: hidden;
+  transition:
+    transform 260ms cubic-bezier(0.2, 0.8, 0.3, 1),
+    visibility 0s 260ms;
+}
+
+.mini-score-shown {
+  transform: none;
+  visibility: visible;
+  transition:
+    transform 260ms cubic-bezier(0.2, 0.8, 0.3, 1),
+    visibility 0s;
+}
+
+.mini-score .compact-line {
+  flex: 1;
+}
+
+.mini-score strong {
+  display: inline-block;
+  animation: pop 260ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
 @media (max-width: 359px) {
   /* The sign-in link and the account button matter more than the head count. */
   .watching {

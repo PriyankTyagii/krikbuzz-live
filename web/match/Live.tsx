@@ -87,6 +87,13 @@ export function Scoreboard({ live, now, compact }: { live: Live; now: MatchNow |
 
   return (
     <section className="board" aria-label="Score">
+      {word && ball && (
+        <span
+          key={ball.seq}
+          className={`moment moment-${ball.wicket ? 'wicket' : ball.runsBat === 6 ? 'six' : 'four'}`}
+          aria-hidden="true"
+        />
+      )}
       <p className="board-team">
         <span className="live-tag">Live</span>
         <strong>{now?.teams ? versus(now.teams) : name}</strong>
@@ -142,7 +149,7 @@ export function Scoreboard({ live, now, compact }: { live: Live; now: MatchNow |
 
       <div className="this-over" aria-label={`Over ${ball?.over ?? now?.thisOver.over ?? 1}`} role="group">
         {thisOver.map((b, i) => (
-          <BallToken key={i} ball={b} />
+          <BallToken key={`${ball?.innings}-${ball?.over}-${i}`} ball={b} />
         ))}
         {word && ball && (
           <strong key={ball.seq} className={`shout${ball.wicket ? ' shout-wicket' : ''}`} aria-hidden="true">
@@ -151,6 +158,49 @@ export function Scoreboard({ live, now, compact }: { live: Live; now: MatchNow |
         )}
       </div>
     </section>
+  );
+}
+
+/** On a phone the score stays in sight once the board has scrolled away. */
+export function MiniScore({ live, now }: { live: Live; now: MatchNow | null }) {
+  const mark = useRef<HTMLDivElement>(null);
+  const [away, setAway] = useState(false);
+
+  useEffect(() => {
+    const node = mark.current;
+    if (!node) return;
+    const watcher = new IntersectionObserver(([seen]) => {
+      if (seen) setAway(!seen.isIntersecting && seen.boundingClientRect.top < 0);
+    });
+    watcher.observe(node);
+    return () => watcher.disconnect();
+  }, []);
+
+  const ball = live.latest;
+  return (
+    <>
+      <div ref={mark} aria-hidden="true" />
+      {/* The board above says all of this to a screen reader already. */}
+      {ball && (
+        <button
+          type="button"
+          className={`mini-score${away ? ' mini-score-shown' : ''}`}
+          aria-hidden="true"
+          tabIndex={-1}
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        >
+          <span className="compact-score">
+            {ball.score.batting}{' '}
+            <strong key={`${ball.score.runs}-${ball.score.wickets}`}>
+              {ball.score.runs}-{ball.score.wickets}
+            </strong>{' '}
+            ({ball.score.overs})
+          </span>
+          <span className="compact-line">{situation(ball, teamName(ball.score.batting, now))}</span>
+          <BallToken key={ball.seq} ball={ball} />
+        </button>
+      )}
+    </>
   );
 }
 

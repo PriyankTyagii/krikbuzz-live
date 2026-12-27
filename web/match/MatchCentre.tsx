@@ -1,6 +1,6 @@
 // The match centre: the scoreboard, five tabs on a phone, three columns on a desk, and the
 // Third Umpire screen that any panel can open.
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { AccountSheet, type Settings } from '../Account.tsx';
 import { savedToken } from '../api.ts';
 import { Ask } from '../ask/Ask.tsx';
@@ -13,8 +13,7 @@ import { ReviewScreen } from '../umpire/ReviewScreen.tsx';
 import { useMatch } from '../useMatch.ts';
 import { useWide } from '../useWide.ts';
 import { Card } from './Card.tsx';
-import { BallFeed, Scoreboard } from './Live.tsx';
-
+import { BallFeed, MiniScore, Scoreboard } from './Live.tsx';
 
 const TABS = [
   { id: 'live', label: 'Live' },
@@ -66,6 +65,16 @@ export function MatchCentre({ matchId }: { matchId: string }) {
   }, [chatOpen, newestChat]);
   const unread = chatOpen ? 0 : live.chat.filter((m) => m.id > seenChat && m.userId !== user?.id).length;
 
+  // A new tab slides in from the side it sits on in the bar.
+  const at = TABS.findIndex((t) => t.id === tab);
+  const cameFrom = useRef(at);
+  const side = at < cameFrom.current ? -1 : at > cameFrom.current ? 1 : 0;
+  useEffect(() => {
+    cameFrom.current = at;
+  }, [at]);
+  const [slide, setSlide] = useState(side);
+  if (side !== 0 && slide !== side) setSlide(side);
+
   const show = (id: Tab): boolean => wide || tab === id;
   const offline = live.connection === 'offline' || live.connection === 'unplugged';
 
@@ -100,6 +109,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
       </p>
 
       <Scoreboard live={live} now={now} compact={!wide && tab !== 'live'} />
+      {!wide && tab === 'live' && <MiniScore live={live} now={now} />}
 
       <div className="notice-slot" role="status">
         {offline && (
@@ -126,7 +136,11 @@ export function MatchCentre({ matchId }: { matchId: string }) {
         )}
       </div>
 
-      <main className="panels">
+      <main
+        className="panels"
+        key={wide ? 'all' : tab}
+        style={{ '--slide': wide ? 0 : slide } as CSSProperties}
+      >
         <div className="column">
           {!wide && tab === 'live' && <Picker picks={picks} live={live} />}
           {show('live') && <BallFeed live={live} />}
@@ -154,7 +168,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
       <nav
         className="tabs"
         aria-label="Sections"
-        style={{ '--at': TABS.findIndex((t) => t.id === tab) } as CSSProperties}
+        style={{ '--at': at } as CSSProperties}
       >
         <span className="tab-bubble" aria-hidden="true" />
         {TABS.map((t) => (

@@ -1,6 +1,6 @@
 // Five tab icons and three controls, drawn as plain strokes so there is no icon library to load.
 const PATHS = {
-  live: 'M4 20 14 10M13 4l7 7-3.5 3.5-7-7zM5 7a2 2 0 1 0 0-.01',
+  live: 'M12 13.3a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6zM8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8',
   predict: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
   chat: 'M4 5h16v11H10l-5 4v-4H4z',
   ask: 'M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4M12 17.5v.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
