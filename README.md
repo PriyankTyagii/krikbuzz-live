@@ -72,14 +72,14 @@ One row per ID in the spec's "Features" table.
 | Extra | Google sign-in through Firebase | live: a real Google login works; server token checks proven by test |
 | M1.1-M1.5 | Auth, roles, limits, guest accounts | live: contract tests pass, 35 of 35 |
 | M2.1-M2.5 | Live feed, scoreboard, scorecard, filters | live: `/review` re-adds the score and agrees |
-| M3.1-M3.5 | Realtime, reconnect, backoff, slow clients | live: 50 fans, worst delay 128 ms and 604 ms in two runs, no gap or repeat |
+| M3.1-M3.5 | Realtime, reconnect, backoff, slow clients | live: 50 fans, slowest ball 120 to 604 ms over three runs, no gap or repeat |
 | M4.1-M4.5 | Picks, locking, scoring, leaderboard | live: locking and double picks refused; scoring tested locally |
 | M5.1-M5.4 | Chat, limit, moderation, second look | live: abuse gets 422, sixth message gets 429; Gemini moderates, with a word list behind it |
 | M6.1-M6.5 | Commentary, Ask, refusals, raw answer | live with Gemini; written lines and keywords take over when the daily allowance is spent |
 | M7.1-M7.5 | Responsive, states, keyboard, screen reader, contrast | checked at 390 px and 1280 px; keyboard and screen reader not yet audited |
 | B1 | Wicket alerts by Web Push | code complete, needs VAPID keys and a phone |
-| B2 | Installable, opens offline with the last scorecard | code complete, untested in airplane mode |
-| B3 | Voice Ask | code complete, needs Chrome on Android |
+| B2 | Installable, opens offline with the last scorecard | live: the scorecard opens with the network cut off |
+| B3 | Voice Ask | live: the button sends a spoken question, tested with simulated speech in Chrome |
 | R1 | Review an AI answer, re-added in SQL | code complete |
 | R2 | Review a reconnect, compared over HTTP | tested locally |
 | R3 | Review a prediction, hashed in the browser | code complete; seal logic proven by test |
