@@ -77,7 +77,7 @@ One row per ID in the spec's "Features" table.
 | M5.1-M5.4 | Chat, limit, moderation, second look | live: abuse gets 422, sixth message gets 429; Gemini moderates, with a word list behind it |
 | M6.1-M6.5 | Commentary, Ask, refusals, raw answer | live with Gemini; written lines and keywords take over when the daily allowance is spent |
 | M7.1-M7.5 | Responsive, states, keyboard, screen reader, contrast | checked at 390 px and 1280 px; keyboard and screen reader not yet audited |
-| B1 | Wicket alerts by Web Push | code complete, needs VAPID keys and a phone |
+| B1 | Wicket alerts by Web Push | live: real wicket alerts received in Chrome on Windows; not yet tried on a phone |
 | B2 | Installable, opens offline with the last scorecard | live: the scorecard opens with the network cut off |
 | B3 | Voice Ask | live: the button sends a spoken question, tested with simulated speech in Chrome |
 | R1 | Review an AI answer, re-added in SQL | code complete |
@@ -86,7 +86,7 @@ One row per ID in the spec's "Features" table.
 | R4 | Review a blocked message, second provider | code complete |
 | R5 | `/review`, the eleven checks from the browser | live: 11 of 11 pass |
 | G1 | Two instances through Redis | two instances tested through the Postgres fallback; not yet run with a real Redis |
-| G2 | Innings summary with three highlights | code complete |
+| G2 | Innings summary with three highlights | code picks the facts, Gemini words them, and a guard keeps every figure with its player |
 | E1 | Unit, contract and socket tests | pass locally, and the contract tests pass live. The GitHub Actions workflow is written, but GitHub has not started any run because of a billing lock on the account |
 | E2 | README, ARCHITECTURE, .env.example | **done** |
 | E3 | Daily check of the live link | workflow written; needs the billing lock cleared and the `LIVE_URL` variable set. An outside monitor calls `/api/health` every 5 minutes meanwhile |
