@@ -36,6 +36,13 @@ services:
         sync: false
       - key: FIREBASE_APP_ID
         sync: false
+      # Wicket alerts. Make the pair with: npm run vapid
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
 
 databases:
   - name: krikbuzz-db
