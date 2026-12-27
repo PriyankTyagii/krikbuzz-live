@@ -43,6 +43,19 @@ function memoryBus(): Bus {
   };
 }
 
+/** The longest a ball may wait for Redis. Past this, the other servers read it from Postgres. */
+const PUBLISH_MS = 250;
+
+/** Settle when the work does, or after `ms`, whichever is first. Never rejects. */
+export async function atMost(work: Promise<unknown>, ms: number): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  await Promise.race([work.then(() => {}, () => {}), limit]);
+  clearTimeout(timer);
+}
+
 /**
  * Redis needs two connections: one to publish, one to subscribe.
  * Neither ever rejects on a dropped connection — a lost message is caught by the
@@ -85,7 +98,8 @@ function redisBus(url: string): Bus {
     },
     async publish(channel, payload) {
       if (!pub.isReady) return;
-      await pub.publish(channel, payload).catch(() => {});
+      // A connection can look fine and still never answer, so this wait has a limit.
+      await atMost(pub.publish(channel, payload), PUBLISH_MS);
     },
     async subscribe(channel, handler) {
       pending.set(channel, handler);
