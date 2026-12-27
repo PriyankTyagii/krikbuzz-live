@@ -1,14 +1,23 @@
 {
+  "id": "/live",
   "name": "Krikbuzz Live",
   "short_name": "Krikbuzz",
   "description": "Live cricket scores, ball by ball.",
+  "lang": "en",
+  "categories": ["sports"],
   "start_url": "/live",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#FFFFFF",
+  "background_color": "#123B27",
   "theme_color": "#123B27",
   "icons": [
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [
+    { "name": "Fan chat", "url": "/live#chat" },
+    { "name": "Scorecard", "url": "/live#card" }
   ]
 }

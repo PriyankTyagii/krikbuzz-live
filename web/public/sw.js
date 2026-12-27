@@ -3,12 +3,12 @@
 // The shell is cached so the app starts without a network. The scorecard itself lives in
 // localStorage, written by the Card panel, because it changes far more often than the shell.
 
-const SHELL = 'krikbuzz-shell-v3';
+const SHELL = 'krikbuzz-shell-v4';
 
 /** Keep the page and the script, style and font files it names, from the very first visit. */
 async function keepShell() {
   const cache = await caches.open(SHELL);
-  await cache.add('/');
+  await cache.addAll(['/', '/manifest.webmanifest', '/icon-192.png']);
   const page = await (await cache.match('/')).text();
   await cache.addAll([...new Set(page.match(/\/assets\/[^"']+/g) ?? [])]);
 }
@@ -82,8 +82,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(body.title, {
       body: body.body,
-      icon: '/icon.svg',
-      badge: '/icon.svg',
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
       tag: 'krikbuzz-wicket',
       data: { url: body.url },
     }),

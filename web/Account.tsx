@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { calls, keepToken, type User } from './api.ts';
 import { Icon } from './Icon.tsx';
+import { useInstall } from './install.ts';
 import { loginLink } from './login/next.ts';
 
 export type Settings = { readEveryBall: boolean };
@@ -75,6 +76,7 @@ export function AccountSheet({
             </>
           )}
 
+          <InstallApp />
           <WicketAlerts matchId={matchId} />
 
           <label className="toggle">
@@ -111,6 +113,25 @@ export function AccountSheet({
         </div>
       )}
     </dialog>
+  );
+}
+
+function InstallApp() {
+  const { state, install } = useInstall();
+  if (state === 'none') return null;
+  if (state === 'by-hand') {
+    return <p className="quiet">To install Krikbuzz, tap Share, then Add to Home Screen.</p>;
+  }
+  return (
+    <div className="toggle">
+      <span>
+        Install Krikbuzz
+        <small>Opens like an app, and keeps the last scorecard when you are offline.</small>
+      </span>
+      <button type="button" className="button" onClick={() => void install()}>
+        Install
+      </button>
+    </div>
   );
 }
 
