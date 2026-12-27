@@ -87,9 +87,9 @@ One row per ID in the spec's "Features" table.
 | R5 | `/review`, the eleven checks from the browser | live: 11 of 11 pass |
 | G1 | Two instances through Redis | two instances tested through the Postgres fallback; not yet run with a real Redis |
 | G2 | Innings summary with three highlights | code complete |
-| E1 | Unit, contract and socket tests in CI | **done** |
+| E1 | Unit, contract and socket tests | pass locally, and the contract tests pass live. The GitHub Actions workflow is written, but GitHub has not started any run because of a billing lock on the account |
 | E2 | README, ARCHITECTURE, .env.example | **done** |
-| E3 | Daily check of the live link | **done**, needs the `LIVE_URL` variable set |
+| E3 | Daily check of the live link | workflow written; needs the billing lock cleared and the `LIVE_URL` variable set. An outside monitor calls `/api/health` every 5 minutes meanwhile |
 
 "Live" means checked on the deployed URL on 27 Dec 2026. "Tested locally" means against a real
 Postgres on one machine.
