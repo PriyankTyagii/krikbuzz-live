@@ -41,7 +41,7 @@ AI features fall back to their non-AI answers.
 | Role | Email | Password |
 | --- | --- | --- |
 | Fan | `fan@krikbuzz.live` | `cover-drive-2026` |
-| Admin | the `ADMIN_EMAIL` you set | the `ADMIN_PASSWORD` you set |
+| Admin | `admin@krikbuzz.live` | `iIyzzci4He/ovBfqpIYjqR0qZXgqRhTAmWOmjBoQrX8=` |
 
 Watching needs no login, and making a pick creates a guest account on the first tap. Chat needs a
 real account. A guest who later creates an account, by email or with Google, keeps
@@ -69,8 +69,8 @@ One row per ID in the spec's "Features" table.
 
 | ID | Feature | Status |
 | --- | --- | --- |
-| Extra | Google sign-in through Firebase | live domain authorized; server token checks proven by test |
-| M1.1-M1.5 | Auth, roles, limits, guest accounts | live: contract tests pass |
+| Extra | Google sign-in through Firebase | live: a real Google login works; server token checks proven by test |
+| M1.1-M1.5 | Auth, roles, limits, guest accounts | live: contract tests pass, 35 of 35 |
 | M2.1-M2.5 | Live feed, scoreboard, scorecard, filters | live: `/review` re-adds the score and agrees |
 | M3.1-M3.5 | Realtime, reconnect, backoff, slow clients | live: 50 fans, worst delay 128 ms and 604 ms in two runs, no gap or repeat |
 | M4.1-M4.5 | Picks, locking, scoring, leaderboard | live: locking and double picks refused; scoring tested locally |
