@@ -206,15 +206,17 @@ async function main(): Promise<void> {
 
     if (result.leaderboardMoved) await publishLeaderboard(matchId, feed);
 
+    // Alerts and the AI summary are slow and outside our control, so neither is waited for:
+    // the next ball must go out on time whatever they do.
     if (result.ball.wicket) {
-      await alertWicket(matchId, {
+      void alertWicket(matchId, {
         title: `Wicket! ${result.ball.score.batting} ${result.ball.score.runs}-${result.ball.score.wickets}`,
         body: `${result.ball.wicket.playerOut} is out, ${result.ball.wicket.kind}, off ${result.ball.bowler}.`,
         url: `/live?match=${matchId}`,
       }).catch((err: Error) => console.warn('[push] wicket alert failed:', err.message));
     }
 
-    if (result.inningsEnded) await publishInningsSummary(matchId, result.inningsEnded, feed);
+    if (result.inningsEnded) void publishInningsSummary(matchId, result.inningsEnded, feed);
 
     return true;
   }
@@ -226,7 +228,7 @@ async function main(): Promise<void> {
     await bowlOne('demo');
   });
 
-  // The writer keeps lines ready for the next three overs, but only while a fan is
+  // The writer keeps lines ready for the overs ahead, but only while a fan is
   // watching: there is no point paying for commentary nobody will read.
   const writerLoop = everyTick(WRITER_MS, async () => {
     if (!leader.isLeader) return;
