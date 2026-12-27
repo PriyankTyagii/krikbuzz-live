@@ -174,7 +174,7 @@ two could hand a fan's account to whoever registered the address first.
 | A scripted game from a seed | A live data feed | Real-match feeds cost time and score nothing, and a script can be sealed before it is bowled and written ahead by the AI. |
 | Node's built-in `crypto.argon2` | `bcrypt` or `scrypt` | No native build step, and the async form never blocks the ball feed: 50 hashes at once took 0.6 s against 3.5 s for scrypt. |
 | Redis for speed, Postgres for truth | Redis as the source of truth | Killing Redis loses no ball, because every feed also asks Postgres for anything it missed every 400 ms. |
-| A cursor on every socket | Sticky sessions | Railway spreads traffic at random with no sticky sessions, so a reconnect can land on either instance. The fan says where it got to. |
+| A cursor on every socket | Sticky sessions | The host may spread traffic at random with no sticky sessions, so a reconnect can land on either instance. The fan says where it got to. |
 | Rate limits in memory | Rate limits in Postgres | No database round trip on the hot path. The limits that must be *exact* — five chat messages, one pick per over — are enforced in Postgres instead. |
 | The AI picks the intent; code does the maths | The AI answers directly | The model never sees a score, so it has no number to repeat and none to invent. |
 | A hand-read commentary bank | AI commentary per ball | One call per ball would need 34,560 a day, far above any free limit. The AI writes three overs ahead instead, and the bank covers the rest. |
