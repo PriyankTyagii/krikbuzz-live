@@ -122,11 +122,10 @@ export async function askModel<T>(options: AskModelOptions<T>): Promise<T | null
     // If a provider rejects the schema, retry once asking only for an object.
     const attempts: Attempt[] = [{ format: 'json_schema' }, { format: 'json_object' }];
     for (const attempt of attempts) {
+      // Counted before it is sent: a call that times out still uses up the free allowance.
+      await countCall(name, options.purpose);
       const out = await callOnce(name, p, options, attempt);
-      if (out.kind === 'ok') {
-        await countCall(name, options.purpose);
-        return out.value;
-      }
+      if (out.kind === 'ok') return out.value;
       if (out.kind === 'resting') break; // move to the next provider
       if (out.kind === 'failed') break;
       // 'bad_schema' falls through to the json_object attempt
